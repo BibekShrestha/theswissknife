@@ -12,6 +12,9 @@ interface Props {
 
 const SWIPE_PX = 70
 
+/** Bubbles that rise behind a correct answer: left %, size px, delay ms. */
+const BUBBLES: [number, number, number][] = [[8, 14, 0], [20, 22, 120], [34, 10, 60], [48, 18, 200], [61, 12, 40], [72, 24, 160], [84, 12, 90], [92, 16, 240]]
+
 /**
  * Instant answers as a deck of flashcards. Picking an option answers the
  * card and turns it over: the back says right or wrong and shows the
@@ -111,7 +114,7 @@ export function Flashcards({ bank, images, attempt, onChange, onFinish }: Props)
         </div>
         <span><strong>{done}</strong> / {exam.length} answered</span>
         <span>Marks <strong>{marks}</strong></span>
-        <span className={streak >= 3 ? 'dtest-hot' : undefined}>Streak <strong>{streak}</strong>{best > streak ? <> · best {best}</> : null}</span>
+        <span className={`dtest-streak ${streak >= 3 ? 'dtest-hot' : ''}`}>Streak <strong key={streak}>{streak}</strong>{best > streak ? <> · best {best}</> : null}</span>
         <span className={elapsed > limit ? 'dtest-over' : undefined} title={`The real exam lasts ${bank.exam.durationMinutes} minutes`}>
           <strong>{clock(elapsed)}</strong> / {clock(limit)}
         </span>
@@ -164,6 +167,11 @@ export function Flashcards({ bank, images, attempt, onChange, onFinish }: Props)
               <section className={`dtest-face dtest-face-back ${right ? 'dtest-back-right' : 'dtest-back-wrong'}`} aria-hidden={!flipped} inert={!flipped}>
                 {answered && (
                   <>
+                    {right && flipped && (
+                      <span className="dtest-bubbles" aria-hidden>
+                        {BUBBLES.map((b, i) => <span key={i} style={{ left: `${b[0]}%`, width: b[1], height: b[1], animationDelay: `${b[2]}ms` }} />)}
+                      </span>
+                    )}
                     <h2 ref={backRef} tabIndex={-1} className="dtest-verdict">
                       <span className="material-symbols-outlined" aria-hidden>{right ? 'check_circle' : 'cancel'}</span>
                       {right ? 'Correct' : 'Not quite'}
