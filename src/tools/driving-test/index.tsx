@@ -4,7 +4,9 @@ import { CATEGORIES, loadCategory, type CategoryId, type Loaded } from './bank'
 import { Browse } from './Browse'
 import { drawExam } from './exam'
 import { Overview } from './Overview'
-import { Paper, type Attempt } from './Paper'
+import { newAttempt, type Attempt, type ExamStyle } from './attempt'
+import { Paper } from './Paper'
+import { Quiz } from './Quiz'
 import { Results } from './Results'
 import './driving-test.css'
 
@@ -65,11 +67,8 @@ export default function DrivingTestTool() {
   const inExam = mode === 'exam' && phase.kind === 'exam'
   const lockedTitle = 'Submit or leave the exam first'
 
-  const start = () => {
-    if (current && 'data' in current) {
-      const exam = drawExam(current.data.bank)
-      setPhase({ kind: 'exam', attempt: { exam, picks: exam.map(() => null), startedAt: Date.now() } })
-    }
+  const start = (style: ExamStyle) => {
+    if (current && 'data' in current) setPhase({ kind: 'exam', attempt: newAttempt(style, drawExam(current.data.bank)) })
   }
   const show = (next: { category?: CategoryId; mode?: Mode }) => {
     setView({ category: next.category ?? category, mode: next.mode ?? mode })
@@ -124,6 +123,14 @@ export default function DrivingTestTool() {
           <p className="dtest-error" role="alert">{current.error}</p>
         ) : mode === 'browse' ? (
           <Browse bank={current.data.bank} images={current.data.images} />
+        ) : phase.kind === 'exam' && phase.attempt.style === 'instant' ? (
+          <Quiz
+            bank={current.data.bank}
+            images={current.data.images}
+            attempt={phase.attempt}
+            onChange={(attempt) => setPhase({ kind: 'exam', attempt })}
+            onFinish={(attempt) => setPhase({ kind: 'done', attempt: { ...attempt, finishedAt: Date.now() } })}
+          />
         ) : phase.kind === 'exam' ? (
           <Paper
             bank={current.data.bank}
@@ -137,7 +144,7 @@ export default function DrivingTestTool() {
             bank={current.data.bank}
             images={current.data.images}
             attempt={phase.attempt}
-            onRetake={start}
+            onRetake={() => start(phase.attempt.style)}
             onOverview={() => setPhase({ kind: 'overview' })}
           />
         ) : (

@@ -1,6 +1,13 @@
+import type { ExamStyle } from './attempt'
 import { questionCount, totalMarks, type Bank } from './bank'
 
-export function Overview({ bank, onStart, onBrowse }: { bank: Bank; onStart: () => void; onBrowse: () => void }) {
+interface Props {
+  bank: Bank
+  onStart: (style: ExamStyle) => void
+  onBrowse: () => void
+}
+
+export function Overview({ bank, onStart, onBrowse }: Props) {
   const asked = questionCount(bank)
   const total = totalMarks(bank)
   const inBank = (id: string) => bank.questions.filter((q) => q.section === id).length
@@ -19,11 +26,21 @@ export function Overview({ bank, onStart, onBrowse }: { bank: Bank; onStart: () 
         </dl>
         <p className="dtest-lead">
           Every practice paper is drawn at random from the {bank.questions.length} official questions, taking from each topic
-          exactly as many as the weightage table says. The whole paper is on one page, as in the real exam; nothing is
-          marked until you submit it, and then you get your marks, a pass or fail, and every answer to review.
+          exactly as many as the weightage table says. Pick how you want to take it:
         </p>
+        <div className="dtest-styles">
+          <div className="dtest-style">
+            <h3>Real exam</h3>
+            <p>All {asked} questions on one page, like the office’s paper. Nothing is marked until you submit; then you get your marks, a pass or fail, and every answer to review.</p>
+            <button type="button" className="dtest-primary" onClick={() => onStart('real')}>Start the real exam</button>
+          </div>
+          <div className="dtest-style">
+            <h3>Instant answers</h3>
+            <p>One question at a time. Check each answer and see straight away whether it was right and what the correct answer is; your result comes at the end.</p>
+            <button type="button" className="dtest-primary" onClick={() => onStart('instant')}>Start with instant answers</button>
+          </div>
+        </div>
         <div className="dtest-actions">
-          <button type="button" className="dtest-primary" onClick={onStart}>Start a practice exam</button>
           <button type="button" onClick={onBrowse}>Browse all {bank.questions.length} questions</button>
         </div>
       </section>

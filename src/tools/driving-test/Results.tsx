@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Bank } from './bank'
 import { scoreExam } from './exam'
-import { clock, LETTERS, type Attempt } from './Paper'
+import { clock, countedAnswers, LETTERS, type Attempt } from './attempt'
 
 interface Props {
   bank: Bank
@@ -12,7 +12,7 @@ interface Props {
 }
 
 export function Results({ bank, images, attempt, onRetake, onOverview }: Props) {
-  const answers = attempt.picks
+  const answers = countedAnswers(attempt)
   const score = scoreExam(attempt.exam, answers, bank)
   const [mistakesOnly, setMistakesOnly] = useState(false)
   const headingRef = useRef<HTMLHeadingElement>(null)

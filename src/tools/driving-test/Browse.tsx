@@ -1,7 +1,7 @@
 import { useDeferredValue, useState } from 'react'
 import type { Bank } from './bank'
 import { filterQuestions } from './filter'
-import { LETTERS } from './Paper'
+import { LETTERS } from './attempt'
 
 const PAGE = 50
 

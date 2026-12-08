@@ -1,21 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
+import { clock, LETTERS, useNow, type Attempt } from './attempt'
 import type { Bank } from './bank'
-import type { ExamQuestion } from './exam'
-
-export interface Attempt {
-  exam: ExamQuestion[]
-  /** The option chosen for each question, or null. */
-  picks: (number | null)[]
-  startedAt: number
-  finishedAt?: number
-}
-
-export const LETTERS = 'ABCDEFGH'
-
-export function clock(ms: number): string {
-  const s = Math.max(0, Math.floor(ms / 1000))
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
-}
 
 interface Props {
   bank: Bank
@@ -117,13 +102,4 @@ export function Paper({ bank, images, attempt, onChange, onSubmit }: Props) {
       </div>
     </form>
   )
-}
-
-function useNow() {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(t)
-  }, [])
-  return now
 }
