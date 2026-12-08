@@ -821,5 +821,8 @@ the precache list built by `scripts/sw-manifest.ts`.
   Fisher–Yates on `crypto.getRandomValues` with rejection sampling), sections
   in table order; options are never shuffled — answers like "Both A and B"
   refer to their order. `scoreExam` gives marks, per-section marks and pass
-  (marks ≥ `passMarks`); unchecked questions score 0. Nothing is stored. The
-  `#c=b|ak` fragment holds the category only. Classes use `dtest-`.
+  (marks ≥ `passMarks`); unanswered questions score 0. `Paper.tsx` shows the
+  whole paper at once and marks nothing until it is submitted; `Browse.tsx`
+  lists the bank with answers (`filter.ts`: topic, every word, or a question
+  number). Category A & K is the default (first in `CATEGORIES`). Nothing is
+  stored; the fragment is `#c=ak|b[&m=browse]`. Classes use `dtest-`.

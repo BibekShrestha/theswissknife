@@ -1,31 +1,43 @@
 import { useEffect, useState } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { CATEGORIES, loadCategory, type CategoryId, type Loaded } from './bank'
-import { drawExam, type ExamQuestion } from './exam'
+import { Browse } from './Browse'
+import { drawExam } from './exam'
 import { Overview } from './Overview'
-import { Quiz, type Attempt } from './Quiz'
+import { Paper, type Attempt } from './Paper'
 import { Results } from './Results'
 import './driving-test.css'
 
-function readCategory(hash: string): CategoryId {
-  const c = new URLSearchParams(hash.replace(/^#/, '')).get('c')
-  return CATEGORIES.some((x) => x.id === c) ? (c as CategoryId) : 'b'
+type Mode = 'exam' | 'browse'
+
+const MODES: { id: Mode; label: string }[] = [
+  { id: 'exam', label: 'Practice exam' },
+  { id: 'browse', label: 'Browse questions' },
+]
+
+function readFragment(hash: string): { category: CategoryId; mode: Mode } {
+  const params = new URLSearchParams(hash.replace(/^#/, ''))
+  const c = params.get('c')
+  return {
+    category: CATEGORIES.some((x) => x.id === c) ? (c as CategoryId) : CATEGORIES[0].id,
+    mode: params.get('m') === 'browse' ? 'browse' : 'exam',
+  }
+}
+
+function writeFragment(category: CategoryId, mode: Mode): string {
+  return `#c=${category}${mode === 'browse' ? '&m=browse' : ''}`
 }
 
 type Phase = { kind: 'overview' } | { kind: 'exam'; attempt: Attempt } | { kind: 'done'; attempt: Attempt }
 
-function newAttempt(exam: ExamQuestion[]): Attempt {
-  return { exam, picks: exam.map(() => null), checked: exam.map(() => false), index: 0, startedAt: Date.now() }
-}
-
 export default function DrivingTestTool() {
-  const [category, setCategory] = useState<CategoryId>(() => readCategory(window.location.hash))
+  const [{ category, mode }, setView] = useState(() => readFragment(window.location.hash))
   const [loaded, setLoaded] = useState<{ id: CategoryId; data: Loaded } | { id: CategoryId; error: string } | null>(null)
   const [phase, setPhase] = useState<Phase>({ kind: 'overview' })
 
   useEffect(() => {
     const onHash = () => {
-      setCategory(readCategory(window.location.hash))
+      setView(readFragment(window.location.hash))
       setPhase({ kind: 'overview' })
     }
     window.addEventListener('hashchange', onHash)
@@ -33,8 +45,11 @@ export default function DrivingTestTool() {
   }, [])
 
   useEffect(() => {
-    const fragment = `#c=${category}`
+    const fragment = writeFragment(category, mode)
     if (window.location.hash !== fragment) window.history.replaceState(window.history.state, '', fragment)
+  }, [category, mode])
+
+  useEffect(() => {
     let live = true
     loadCategory(category).then(
       (data) => live && setLoaded({ id: category, data }),
@@ -43,14 +58,21 @@ export default function DrivingTestTool() {
     return () => { live = false }
   }, [category])
 
+  // A new screen starts at its top.
+  useEffect(() => { window.scrollTo(0, 0) }, [phase.kind, mode])
+
   const current = loaded?.id === category ? loaded : null
-  const inExam = phase.kind === 'exam'
+  const inExam = mode === 'exam' && phase.kind === 'exam'
+  const lockedTitle = 'Submit or leave the exam first'
 
   const start = () => {
-    if (current && 'data' in current) setPhase({ kind: 'exam', attempt: newAttempt(drawExam(current.data.bank)) })
+    if (current && 'data' in current) {
+      const exam = drawExam(current.data.bank)
+      setPhase({ kind: 'exam', attempt: { exam, picks: exam.map(() => null), startedAt: Date.now() } })
+    }
   }
-  const pickCategory = (id: CategoryId) => {
-    setCategory(id)
+  const show = (next: { category?: CategoryId; mode?: Mode }) => {
+    setView({ category: next.category ?? category, mode: next.mode ?? mode })
     setPhase({ kind: 'overview' })
   }
 
@@ -68,8 +90,8 @@ export default function DrivingTestTool() {
                 aria-selected={category === c.id}
                 className={category === c.id ? 'on' : ''}
                 disabled={inExam && category !== c.id}
-                title={inExam && category !== c.id ? 'End the exam to switch category' : undefined}
-                onClick={() => pickCategory(c.id)}
+                title={inExam && category !== c.id ? lockedTitle : undefined}
+                onClick={() => show({ category: c.id })}
               >
                 {c.label}
               </button>
@@ -79,17 +101,36 @@ export default function DrivingTestTool() {
       />
 
       <main id="main-content" className="dtest-main">
+        <div className="dtest-modes" role="tablist" aria-label="Mode">
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              role="tab"
+              aria-selected={mode === m.id}
+              className={mode === m.id ? 'on' : ''}
+              disabled={inExam && mode !== m.id}
+              title={inExam && mode !== m.id ? lockedTitle : undefined}
+              onClick={() => show({ mode: m.id })}
+            >
+              {m.label}
+            </button>
+          ))}
+          {inExam && <button type="button" className="dtest-leave" onClick={() => setPhase({ kind: 'overview' })}>Leave exam</button>}
+        </div>
+
         {!current ? (
           <p className="dtest-muted" role="status">Loading the question bank…</p>
         ) : 'error' in current ? (
           <p className="dtest-error" role="alert">{current.error}</p>
+        ) : mode === 'browse' ? (
+          <Browse bank={current.data.bank} images={current.data.images} />
         ) : phase.kind === 'exam' ? (
-          <Quiz
+          <Paper
             bank={current.data.bank}
             images={current.data.images}
             attempt={phase.attempt}
             onChange={(attempt) => setPhase({ kind: 'exam', attempt })}
-            onFinish={(attempt) => setPhase({ kind: 'done', attempt: { ...attempt, finishedAt: Date.now() } })}
+            onSubmit={(attempt) => setPhase({ kind: 'done', attempt: { ...attempt, finishedAt: Date.now() } })}
           />
         ) : phase.kind === 'done' ? (
           <Results
@@ -100,7 +141,7 @@ export default function DrivingTestTool() {
             onOverview={() => setPhase({ kind: 'overview' })}
           />
         ) : (
-          <Overview bank={current.data.bank} onStart={start} />
+          <Overview bank={current.data.bank} onStart={start} onBrowse={() => show({ mode: 'browse' })} />
         )}
       </main>
     </div>

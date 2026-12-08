@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Bank } from './bank'
 import { scoreExam } from './exam'
-import { clock, finalAnswers, LETTERS, type Attempt } from './Quiz'
+import { clock, LETTERS, type Attempt } from './Paper'
 
 interface Props {
   bank: Bank
@@ -12,11 +12,11 @@ interface Props {
 }
 
 export function Results({ bank, images, attempt, onRetake, onOverview }: Props) {
-  const answers = finalAnswers(attempt)
+  const answers = attempt.picks
   const score = scoreExam(attempt.exam, answers, bank)
   const [mistakesOnly, setMistakesOnly] = useState(false)
   const headingRef = useRef<HTMLHeadingElement>(null)
-  useEffect(() => headingRef.current?.focus(), [])
+  useEffect(() => { headingRef.current?.focus() }, [])
   const taken = (attempt.finishedAt ?? Date.now()) - attempt.startedAt
   const rows = attempt.exam.map((q, i) => ({ q, i, picked: answers[i] })).filter(({ q, picked }) => !mistakesOnly || picked !== q.answer)
 

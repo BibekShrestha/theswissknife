@@ -42,9 +42,10 @@ export interface Bank {
 
 export type CategoryId = 'b' | 'ak'
 
+/** The first is the default. */
 export const CATEGORIES: { id: CategoryId; label: string }[] = [
-  { id: 'b', label: 'Category B' },
   { id: 'ak', label: 'Category A & K' },
+  { id: 'b', label: 'Category B' },
 ]
 
 const loaders: Record<CategoryId, () => [Promise<{ default: unknown }>, Promise<{ default: Record<string, string> }>]> = {

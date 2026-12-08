@@ -1,6 +1,6 @@
 import { questionCount, totalMarks, type Bank } from './bank'
 
-export function Overview({ bank, onStart }: { bank: Bank; onStart: () => void }) {
+export function Overview({ bank, onStart, onBrowse }: { bank: Bank; onStart: () => void; onBrowse: () => void }) {
   const asked = questionCount(bank)
   const total = totalMarks(bank)
   const inBank = (id: string) => bank.questions.filter((q) => q.section === id).length
@@ -19,11 +19,12 @@ export function Overview({ bank, onStart }: { bank: Bank; onStart: () => void })
         </dl>
         <p className="dtest-lead">
           Every practice paper is drawn at random from the {bank.questions.length} official questions, taking from each topic
-          exactly as many as the weightage table says. Answer one question at a time, check it, and see the correct answer
-          straight away; your marks and a pass or fail come at the end.
+          exactly as many as the weightage table says. The whole paper is on one page, as in the real exam; nothing is
+          marked until you submit it, and then you get your marks, a pass or fail, and every answer to review.
         </p>
         <div className="dtest-actions">
           <button type="button" className="dtest-primary" onClick={onStart}>Start a practice exam</button>
+          <button type="button" onClick={onBrowse}>Browse all {bank.questions.length} questions</button>
         </div>
       </section>
 
