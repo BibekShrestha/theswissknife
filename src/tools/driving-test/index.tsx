@@ -6,7 +6,7 @@ import { drawExam } from './exam'
 import { Overview } from './Overview'
 import { newAttempt, type Attempt, type ExamStyle } from './attempt'
 import { Paper } from './Paper'
-import { Quiz } from './Quiz'
+import { Flashcards } from './Flashcards'
 import { Results } from './Results'
 import './driving-test.css'
 
@@ -124,7 +124,7 @@ export default function DrivingTestTool() {
         ) : mode === 'browse' ? (
           <Browse bank={current.data.bank} images={current.data.images} />
         ) : phase.kind === 'exam' && phase.attempt.style === 'instant' ? (
-          <Quiz
+          <Flashcards
             bank={current.data.bank}
             images={current.data.images}
             attempt={phase.attempt}

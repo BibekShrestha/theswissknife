@@ -38,5 +38,5 @@ export const taglines: Record<string, string> = {
   'nepali-date': 'Convert Bikram Sambat (BS) dates to AD and back for 2000–2083 BS, with a month calendar, the fiscal year and Nepali digits — count the days between two dates or add days, weeks, months and years',
   'json-types': 'Paste JSON samples or JSON Lines and get TypeScript, Zod, JSON Schema, Go or Python types — optional keys, nullables and unions merged from every sample',
   'nepal-coords': 'Convert points between Nepal’s MUTM grid (zones 81°, 84°, 87° E) and GPS latitude/longitude through EPSG:6208 — decimal or DMS, one point or a pasted list exported as CSV',
-  'driving-test': 'Practice Nepal’s written driving license exam for Category A & K or B — random 25-question papers weighted like the official one, taken as the real exam or with instant answers and marked against the 60-mark pass line, or browse all 500 official questions with their answers',
+  'driving-test': 'Practice Nepal’s written driving license exam for Category A & K or B — random 25-question papers weighted like the official one, taken as the real exam or as flashcards that show each answer at once and marked against the 60-mark pass line, or browse all 500 official questions with their answers',
 }

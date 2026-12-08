@@ -35,9 +35,9 @@ export function Overview({ bank, onStart, onBrowse }: Props) {
             <button type="button" className="dtest-primary" onClick={() => onStart('real')}>Start the real exam</button>
           </div>
           <div className="dtest-style">
-            <h3>Instant answers</h3>
-            <p>One question at a time. Check each answer and see straight away whether it was right and what the correct answer is; your result comes at the end.</p>
-            <button type="button" className="dtest-primary" onClick={() => onStart('instant')}>Start with instant answers</button>
+            <h3>Flashcards</h3>
+            <p>The same {asked} questions as a deck of cards. Tap an answer and the card turns over to show whether you were right and the correct answer; keep a streak going, and see your result at the end.</p>
+            <button type="button" className="dtest-primary" onClick={() => onStart('instant')}>Start the flashcards</button>
           </div>
         </div>
         <div className="dtest-actions">

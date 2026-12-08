@@ -823,9 +823,12 @@ the precache list built by `scripts/sw-manifest.ts`.
   refer to their order. `scoreExam` gives marks, per-section marks and pass
   (marks ≥ `passMarks`); unanswered questions score 0. Two exam styles
   (`attempt.ts`): `real` — `Paper.tsx`, the whole paper at once, nothing
-  marked until it is submitted — and `instant` — `Quiz.tsx`, one question at
-  a time, each checked straight away (only checked picks count,
-  `countedAnswers`). `Browse.tsx`
+  marked until it is submitted — and `instant` — `Flashcards.tsx`, a deck
+  of cards: picking an option answers the card (`answerCard`, once) and
+  flips it to show the verdict and the correct answer; arrows, 1–4/A–D,
+  F, Enter and a touch swipe drive it, `streaks` counts correct answers
+  in the order given, and only answered cards count (`countedAnswers`).
+  `Browse.tsx`
   lists the bank with answers (`filter.ts`: topic, every word, or a question
   number). Category A & K is the default (first in `CATEGORIES`). Nothing is
   stored; the fragment is `#c=ak|b[&m=browse]`. Classes use `dtest-`.
