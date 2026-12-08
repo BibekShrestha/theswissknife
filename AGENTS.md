@@ -111,7 +111,7 @@ missing from any of them, including the README table.
   spacing/elevation from `--sp-*` / `--elev-*`. Text is the platform UI font;
   `--font-display` (self-hosted Inter Tight subset) is for the hero and brands.
   Prefix tool class names with the slug (`.jwt-…`) to avoid collisions —
-  tool CSS is global once loaded. `html-table` uses `htable-`, `json-types` uses `jtypes-`, `nepali-date` uses `ndate-`. jq predates the
+  tool CSS is global once loaded. `html-table` uses `htable-`, `json-types` uses `jtypes-`, `nepali-date` uses `ndate-`, `driving-test` uses `dtest-`. jq predates the
   rule and still has unprefixed classes; don't copy that, and don't add new
   bare class names that another tool might also define.
 
@@ -805,3 +805,30 @@ the precache list built by `scripts/sw-manifest.ts`.
   ambiguous. Fiscal year = 1 Shrawan to end of Asar. Saturdays are counted
   and marked; public holidays are not known. Fragment: `#d=<BS>` or
   `#t=math&a=&b=&s=&o=&n=&u=` (`share.ts`). Classes use `ndate-`.
+- `tools/driving-test/` — Nepal's written driving license exam (Category B and
+  A & K). The questions are content, not code: `data/category-<id>.json` (one
+  bank per category: sections with the weightage table's pool / questions per
+  exam / marks each, the pass mark and duration, and every question with its
+  options and the index of the ticked answer) and `data/signs/<id>/<n>.webp`,
+  all written by `data/extract.py` from the Department of Transport
+  Management's PDFs (see `data/README.md`; it refuses to write unless every
+  question has options A–D, one tick, and the section sizes match the table).
+  Edit the JSON to fix a question or add an `explanation`; the collections
+  have none. `bank.ts` validates a bank on load and names the first problem.
+  `data/signs-<id>.ts` globs the pictures, loaded with the bank (small ones
+  inline), so a started exam needs no further requests. `exam.ts`:
+  `drawExam` takes each section's count without repetition (partial
+  Fisher–Yates on `crypto.getRandomValues` with rejection sampling), sections
+  in table order; options are never shuffled — answers like "Both A and B"
+  refer to their order. `scoreExam` gives marks, per-section marks and pass
+  (marks ≥ `passMarks`); unanswered questions score 0. Two exam styles
+  (`attempt.ts`): `real` — `Paper.tsx`, the whole paper at once, nothing
+  marked until it is submitted — and `instant` — `Flashcards.tsx`, a deck
+  of cards: picking an option answers the card (`answerCard`, once) and
+  flips it to show the verdict and the correct answer; arrows, 1–4/A–D,
+  F, Enter and a touch swipe drive it, `streaks` counts correct answers
+  in the order given, and only answered cards count (`countedAnswers`).
+  `Browse.tsx`
+  lists the bank with answers (`filter.ts`: topic, every word, or a question
+  number). Category A & K is the default (first in `CATEGORIES`). Nothing is
+  stored; the fragment is `#c=ak|b[&m=browse]`. Classes use `dtest-`.
