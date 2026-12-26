@@ -795,6 +795,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   after the coordinates go to the CSV untouched; 'auto' order takes the
   larger number as northing/longitude (true across Nepal); bad lines get a
   line number and a reason that clips any quoted text; at most `MAX_LINES`.
+  `detectInput` tells which kind a list holds; when that is not what the
+  toggle says the UI offers the switch, never makes it. Points outside Nepal
+  are counted apart from the converted ones.
   Fragment: the single point only, `#i=grid|geo&z=…&e=…&n=…` or
   `&lat=…&lon=…`, then `&s=<shift>` (`share.ts`); batch text never enters
   the URL.

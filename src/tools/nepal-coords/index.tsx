@@ -1,10 +1,10 @@
-import { useDeferredValue, useEffect, useMemo, useState, type ClipboardEvent } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { Toast } from '../../shell/Toast'
 import { useCopy } from '../../shell/useCopy'
 import { useToast } from '../../shell/useToast'
 import { asciiDigits, formatDecimal, formatDms, parseAngle, parsePair } from './angle'
-import { convertRows, MAX_LINES, parseBatch, parseMetres, toCsv, type InputKind, type Order } from './batch'
+import { convertRows, detectInput, MAX_LINES, parseBatch, parseMetres, toCsv, type InputKind, type Order } from './batch'
 import { EVEREST_1830, FALSE_EASTING, fromGrid, gridProblem, K0, nearestZone, NEPAL, roughDistance, SHIFTS, toGrid, warningsFor, ZONES, type Geo, type Grid, type ShiftId, type Zone } from './mutm'
 import { readFragment, writeFragment, type State } from './share'
 import './nepal-coords.css'
@@ -150,6 +150,11 @@ export default function NepalCoordsTool() {
     const bad = [...parsed.bad, ...converted.bad].sort((a, b) => a.line - b.line)
     return { parsed, done: converted.done, bad }
   }, [deferredText, batchInput, batchOrder, batchZone, state.shift])
+
+  const outside = useMemo(() => batch.done.filter((c) => c.warnings.includes('outside')).length, [batch])
+  const inNepal = batch.done.length - outside
+  const detected = useMemo(() => detectInput(deferredText), [deferredText])
+  const kindButtons = useRef<Partial<Record<InputKind, HTMLButtonElement | null>>>({})
 
   const setBatchKind = (input: InputKind) => {
     setBatchInput(input)
@@ -304,8 +309,8 @@ export default function NepalCoordsTool() {
           <div className="ncoord-body">
             <div className="ncoord-batch-bar">
               <div className="ncoord-seg" role="group" aria-label="Batch input is">
-                <button className={batchInput === 'grid' ? 'on' : ''} aria-pressed={batchInput === 'grid'} onClick={() => setBatchKind('grid')}>MUTM E/N</button>
-                <button className={batchInput === 'geo' ? 'on' : ''} aria-pressed={batchInput === 'geo'} onClick={() => setBatchKind('geo')}>Lat/lon</button>
+                <button ref={(el) => { kindButtons.current.grid = el }} className={batchInput === 'grid' ? 'on' : ''} aria-pressed={batchInput === 'grid'} onClick={() => setBatchKind('grid')}>MUTM E/N</button>
+                <button ref={(el) => { kindButtons.current.geo = el }} className={batchInput === 'geo' ? 'on' : ''} aria-pressed={batchInput === 'geo'} onClick={() => setBatchKind('geo')}>Lat/lon</button>
               </div>
               <ZonePicker value={batchZone} allowAuto={batchInput === 'geo'} autoLabel="Nearest each" label="Batch zone" onChange={setBatchZone} />
               <label className="ncoord-inline">
@@ -337,8 +342,20 @@ export default function NepalCoordsTool() {
 
             {batchText.trim() && (
               <>
+                {detected && detected !== batchInput && (
+                  <div className="ncoord-warn ncoord-mismatch">
+                    <p role="alert">
+                      {detected === 'geo'
+                        ? 'These look like latitude/longitude, but the list is set to MUTM E/N.'
+                        : 'These look like MUTM eastings and northings, but the list is set to Lat/lon.'}
+                    </p>
+                    <button onClick={() => { setBatchKind(detected); kindButtons.current[detected]?.focus() }}>
+                      Switch to {detected === 'geo' ? 'Lat/lon' : 'MUTM E/N'}
+                    </button>
+                  </div>
+                )}
                 <div className="ncoord-batch-summary" aria-live="polite">
-                  <span>{batch.done.length.toLocaleString('en')} converted{batch.bad.length ? `, ${batch.bad.length.toLocaleString('en')} not` : ''}{batch.parsed.header ? ' · header skipped' : ''}{batch.parsed.skipped ? ` · ${batch.parsed.skipped.toLocaleString('en')} lines past the limit not read` : ''}</span>
+                  <span>{inNepal.toLocaleString('en')} converted{outside ? `, ${outside.toLocaleString('en')} outside Nepal` : ''}{batch.bad.length ? `, ${batch.bad.length.toLocaleString('en')} not converted` : ''}{batch.parsed.header ? ' · header skipped' : ''}{batch.parsed.skipped ? ` · ${batch.parsed.skipped.toLocaleString('en')} lines past the limit not read` : ''}</span>
                   <button disabled={!batch.done.length} onClick={() => { download(csv(), 'nepal-coordinates.csv'); showToast('CSV downloaded') }}>
                     <span className="material-symbols-outlined" aria-hidden>download</span> CSV
                   </button>
