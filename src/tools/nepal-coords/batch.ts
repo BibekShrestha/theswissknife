@@ -99,6 +99,32 @@ function plausible(a: number, b: number, input: InputKind): boolean {
     : lo >= 25 && lo <= 32 && hi >= 78 && hi <= 90
 }
 
+/** Lines looked at to tell which kind of coordinates a list holds. */
+const DETECT_LINES = 200
+
+/**
+ * Which kind of coordinates a list holds, whatever it is set to: a line counts
+ * for a kind when its columns 0–1 or 1–2 (after an id) are a plausible pair in
+ * Nepal, or angles with N/S/E/W letters. Null when neither kind leads.
+ */
+export function detectInput(text: string): InputKind | null {
+  const count: Record<InputKind, number> = { grid: 0, geo: 0 }
+  let seen = 0
+  for (const raw of text.split(/\r\n|\n|\r/, MAX_LINES)) {
+    if (!raw.trim() || raw.length > 500) continue
+    if (++seen > DETECT_LINES) break
+    const fields = splitLine(raw).slice(0, 3)
+    for (const input of ['grid', 'geo'] as const) {
+      const cells = fields.map((f) => readCell(f, input))
+      if ([0, 1].some((at) => {
+        const a = cells[at], b = cells[at + 1]
+        return a && b && (plausible(a.value, b.value, input) || (a.kind && b.kind))
+      })) count[input]++
+    }
+  }
+  return count.grid === count.geo ? null : count.grid > count.geo ? 'grid' : 'geo'
+}
+
 /** Puts a line's two cells in normal order (E, N or lat, lon), or explains why it can't. */
 function arrange(a: NonNullable<Cell>, b: NonNullable<Cell>, input: InputKind, order: Order): [number, number] | string {
   if (input === 'geo' && (a.kind || b.kind)) {

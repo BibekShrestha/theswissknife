@@ -2,6 +2,7 @@ import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 import { dxfToKml, kmlToDxf, sniff, type DxfToKmlOptions, type KmlToDxfOptions } from './convert'
 import { readKml } from './kml/read'
+import { mutmProj } from './proj/crs'
 import { SAMPLE_KML } from './sample'
 import fixtureText from './fixtures/entities.dxf?raw'
 
@@ -169,6 +170,31 @@ describe('DXF → KML', () => {
     const result = await dxfToKml('deg.dxf', enc(dxf), toKml)
     if (!result.ok) throw new Error(result.error)
     expect(result.summary.suggestion?.proj).toBe('+proj=longlat +datum=WGS84 +no_defs')
+  })
+
+  it('puts a Nepal MUTM drawing where it belongs, and back', async () => {
+    const dxf = '0\nSECTION\n2\nENTITIES\n0\nPOINT\n8\n0\n10\n630391.974\n20\n3066418.735\n0\nENDSEC\n0\nEOF\n'
+    const unset = await dxfToKml('mutm.dxf', enc(dxf), toKml)
+    if (!unset.ok) throw new Error(unset.error)
+    expect(unset.summary.output).toBeUndefined()
+    expect(unset.summary.notes[0].text).toMatch(/UTM, or in MUTM if the drawing is from Nepal/)
+
+    const result = await dxfToKml('mutm.dxf', enc(dxf), { ...toKml, crs: mutmProj(84) })
+    if (!result.ok) throw new Error(result.error)
+    const kml = result.summary.output!.data as string
+    const g = readKml(kml).features[0].geometry
+    if (g.type !== 'point') throw new Error('no point')
+    expect(g.at[0]).toBeCloseTo(85.32, 7)
+    expect(g.at[1]).toBeCloseTo(27.71, 7)
+
+    // The meridian comes from the data; a 2D shift drifts about 2 mm, as in PROJ.
+    const back = await kmlToDxf('mutm.kml', enc(kml), { ...toDxf, crs: 'mutm-auto' })
+    if (!back.ok) throw new Error(back.error)
+    expect(back.summary.crs).toEqual({ label: 'Nepal MUTM 84° E (EPSG:6208 shift to WGS84)', proj: mutmProj(84) })
+    expect(back.summary.center!.lon).toBeCloseTo(85.32, 6)
+    const [, e, n] = /\r\nPOINT\r\n8\r\n[^\r]*\r\n(?:62\r\n[^\r]*\r\n)?10\r\n([^\r]+)\r\n20\r\n([^\r]+)/.exec(back.summary.output!.data as string)!
+    expect(Math.abs(Number(e) - 630391.974)).toBeLessThan(0.01)
+    expect(Math.abs(Number(n) - 3066418.735)).toBeLessThan(0.01)
   })
 
   it('says when no coordinate lands on Earth', async () => {

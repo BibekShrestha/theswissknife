@@ -109,6 +109,12 @@ describe('share fragment', () => {
     expect(writeFragment({ ...DEFAULTS, values: ['०', '४', '२', '१'] })).toBe('#m=hill&v=0_4_2_1')
   })
 
+  it('starts empty, and reads a link as it always did', () => {
+    expect(readFragment('').values).toEqual(['', '', '', ''])
+    expect(readFragment('#m=hill&v=0_4_2_1').values).toEqual(['0', '4', '2', '1'])
+    expect(readFragment('#m=unit&v=2688.75&u=ft2')).toMatchObject({ values: ['2688.75'], unit: 'ft2' })
+  })
+
   it('falls back to defaults on anything odd', () => {
     expect(readFragment('#m=nope&v=1')).toEqual(DEFAULTS)
     expect(readFragment('#m=hill&v=<script>')).toEqual(DEFAULTS)
