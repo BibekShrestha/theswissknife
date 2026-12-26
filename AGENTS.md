@@ -556,11 +556,14 @@ the precache list built by `scripts/sw-manifest.ts`.
   (`IMPORT_STALL_MS`). `/sqlite` takes a `takeHandoff('sqlite')` payload on
   mount and offers it as an import into a new in-memory database.
 - `tools/hash/` — SHA-1/256/384/512 digests and HMACs via WebCrypto only
-  (no MD5: `crypto.subtle` lacks it, so don't advertise it). Files are read
+  (no MD5: `crypto.subtle` lacks it, so don't advertise it — Compare names it
+  only to say it can't be checked). Files are read
   whole with `File.arrayBuffer` — no streaming. Compare (`compareDigest`)
   ignores whitespace, matches hex case-insensitively (also `AB:CD:…`
   fingerprints and a `0x` prefix) and accepts Base64 or Base64URL, padded or
-  not. Results are tied to the input they came from, so a stale digest or
+  not. A checksum as long as no digest here (32 hex digits = MD5) is
+  `unsupported`, a warning; red "no match" is only for lengths the tool
+  computes. Results are tied to the input they came from, so a stale digest or
   match is never shown while new input hashes.
 - `tools/uuid/` — UUID/ULID generator and inspector, hand-written (no
   libraries). `uuid.ts` parses every common UUID spelling, reads RFC 9562

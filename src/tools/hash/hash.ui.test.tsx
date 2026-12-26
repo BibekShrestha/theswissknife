@@ -64,3 +64,21 @@ describe('HASH-1: digests never outlive their input', () => {
     expect(host.querySelector('.hash-compare')!.textContent).not.toContain('Matches')
   })
 })
+
+describe('a checksum this tool cannot compare', () => {
+  it('names MD5 as a warning, and keeps red for a real mismatch', async () => {
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    await act(async () => root!.render(<HashTool />))
+    await settle()
+    const field = host.querySelector<HTMLInputElement>('[aria-label="Expected checksum"]')!
+    const note = host.querySelector('.hash-compare')!
+    await type(field, '5eb63bbbe01eeed093cb22bb8f5acdc3')
+    expect(note.textContent).toBe('32 hex digits is the usual length of MD5, which this tool does not compute, so it cannot be compared here.')
+    expect(note.className).toContain('is-unsupported')
+    await type(field, 'ab'.repeat(32))
+    expect(note.textContent).toBe('No match against any digest below.')
+    expect(note.className).toContain('is-none')
+  })
+})

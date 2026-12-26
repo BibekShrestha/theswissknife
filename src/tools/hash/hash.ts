@@ -103,7 +103,15 @@ export type CompareResult =
   | { status: 'empty' }
   | { status: 'invalid' }
   | { status: 'none' }
+  /** Well formed, but as long as no digest here: comparing it can prove nothing. */
+  | { status: 'unsupported'; length: number; encoding: OutputEncoding; usual: string | null }
   | { status: 'match'; matches: CompareMatch[] }
+
+/** Digest sizes in bytes, for ALGORITHMS and their HMACs. */
+const DIGEST_BYTES = [20, 32, 48, 64]
+
+/** What a checksum of a length this tool doesn't compute usually is, by bytes. */
+const USUAL: Record<number, string> = { 4: 'CRC-32', 16: 'MD5', 28: 'SHA-224' }
 
 function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false
@@ -118,6 +126,8 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
  * A string that is valid as both is tried both ways. A
  * whole checksum line also works: `sha256sum` output ("<hash>  file") is
  * read by its first word, BSD style ("SHA256 (file) = <hash>") by its last.
+ * Without a match, a checksum of a length no digest here has is reported as
+ * unsupported rather than as a mismatch.
  */
 export function compareDigest(expected: string, rows: DigestRow[]): CompareResult {
   const words = expected.trim().split(/\s+/)
@@ -126,7 +136,7 @@ export function compareDigest(expected: string, rows: DigestRow[]): CompareResul
   const lineWords = words.length > 1 ? [words[0], words[words.length - 1]].filter((w) => w.length >= 27) : []
   const candidates = [...new Set([expected.replace(/\s+/g, ''), ...lineWords])]
   if (!candidates[0]) return { status: 'empty' }
-  let parsed = false
+  const readings: { length: number; bytes: number; encoding: OutputEncoding }[] = []
   const matches: CompareMatch[] = []
   for (const candidate of candidates) {
     // fingerprints are often written AB:CD:… (openssl, browsers) or 0x…;
@@ -137,7 +147,9 @@ export function compareDigest(expected: string, rows: DigestRow[]): CompareResul
     const asHex = parseHex(hexForm)
     const asBase64 = parseBase64(candidate)
     if (!asHex && !asBase64) continue
-    parsed = true
+    // 32 hex digits are valid Base64 too, but nobody means that
+    if (asHex) readings.push({ length: hexForm.replace(/\s/g, '').length, bytes: asHex.length, encoding: 'hex' })
+    else if (asBase64) readings.push({ length: candidate.length, bytes: asBase64.length, encoding: 'base64' })
     for (const row of rows) {
       if (matches.some((m) => m.id === row.id)) continue
       if (asHex && equalBytes(asHex, row.bytes)) matches.push({ id: row.id, encoding: 'hex' })
@@ -145,5 +157,11 @@ export function compareDigest(expected: string, rows: DigestRow[]): CompareResul
     }
   }
   if (matches.length) return { status: 'match', matches }
-  return parsed ? { status: 'none' } : { status: 'invalid' }
+  if (!readings.length) return { status: 'invalid' }
+  // "<md5>  README" is valid Base64 once its spaces go, so hex readings win
+  const hex = readings.filter((r) => r.encoding === 'hex')
+  const likely = hex.length ? hex : readings
+  if (likely.some((r) => DIGEST_BYTES.includes(r.bytes))) return { status: 'none' }
+  const { length, bytes, encoding } = likely[0]
+  return { status: 'unsupported', length, encoding, usual: USUAL[bytes] ?? null }
 }
