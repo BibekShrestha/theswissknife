@@ -5,8 +5,10 @@ import { ProcessedPdfActions } from '../components/ProcessedPdfActions'
 import { ErrorText } from '../components/ErrorText'
 import { describeError, PdfInputError } from '../lib/errors'
 import { readBytes } from '../lib/files'
-import { imageKind } from '../ops/imagekind'
+import { embeddable, IMAGE_SIZES } from '../lib/shrink'
+import { formatSize } from '../lib/utils'
 import { runPdfJob } from '../runner'
+import { OptionGroup } from '../components/OptionGroup'
 import { SubtoolHeader } from '../components/SubtoolHeader'
 
 const IMAGE_ACCEPT = {
@@ -15,34 +17,14 @@ const IMAGE_ACCEPT = {
   'image/webp': ['.webp'],
 }
 
-/** pdf-lib embeds only PNG and JPEG; the browser decodes anything else (WebP) to a lossless PNG. */
-async function toPng(bytes: Uint8Array): Promise<Uint8Array> {
-  const bitmap = await createImageBitmap(new Blob([bytes as BlobPart]))
-  const canvas = document.createElement('canvas')
-  canvas.width = bitmap.width
-  canvas.height = bitmap.height
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
-  bitmap.close()
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-  if (!blob) throw new Error('canvas could not encode the image')
-  return new Uint8Array(await blob.arrayBuffer())
-}
-
-/** PNG and JPEG go to the worker as they are; anything else is decoded here first, where there is a canvas. */
-async function embeddable(file: File): Promise<Uint8Array> {
-  const bytes = await readBytes(file)
-  if (imageKind(bytes) !== 'other') return bytes
-  try {
-    return await toPng(bytes)
-  } catch {
-    throw new PdfInputError(`${file.name} could not be read as an image.`)
-  }
-}
+/** Larger than the other tools take, since a size below can shrink the image before it reaches the PDF. */
+const MAX_IMAGE_BYTES = 200 * 1024 * 1024
 
 export function ImageToPdf() {
   const [files, setFiles] = useState<File[]>([])
+  const [edge, setEdge] = useState<number | null>(null)
   const [processing, setProcessing] = useState(false)
-  const [result, setResult] = useState<Uint8Array | null>(null)
+  const [result, setResult] = useState<{ bytes: Uint8Array; files: File[]; edge: number | null } | null>(null)
   const [error, setError] = useState('')
 
   async function handleConvert() {
@@ -52,8 +34,17 @@ export function ImageToPdf() {
     setError('')
 
     try {
-      const inputs = await Promise.all(files.map(async (f) => ({ name: f.name, bytes: await embeddable(f) })))
-      setResult(await runPdfJob('image-to-pdf', { inputs }))
+      // one at a time: a decoded photo takes far more memory than its file
+      const inputs: { name: string; bytes: Uint8Array }[] = []
+      for (const file of files) {
+        const original = await readBytes(file)
+        try {
+          inputs.push({ name: file.name, bytes: await embeddable(original, edge) })
+        } catch {
+          throw new PdfInputError(`${file.name} could not be read as an image.`)
+        }
+      }
+      setResult({ bytes: await runPdfJob('image-to-pdf', { inputs }), files, edge })
     } catch (e) {
       setError(describeError(e))
     } finally {
@@ -61,18 +52,19 @@ export function ImageToPdf() {
     }
   }
 
-  // a new set or order of files makes the last result stale
-  function changeFiles(next: File[]) {
-    setFiles(next)
-    setResult(null)
-  }
-
   return (
     <div>
       <SubtoolHeader icon="photo_library" color="#059669" title="Image to PDF" description="One page per image, in the order listed — drag to rearrange" />
 
-      <FileDropzone files={files} onFilesChange={changeFiles} accept={IMAGE_ACCEPT} label="Drop images here" description="PNG, JPG, or WebP" />
-      <SortableFileList files={files} onFilesChange={changeFiles} />
+      <FileDropzone files={files} onFilesChange={setFiles} accept={IMAGE_ACCEPT} maxSize={MAX_IMAGE_BYTES} label="Drop images here" description="PNG, JPG, or WebP" />
+      <SortableFileList files={files} onFilesChange={setFiles} />
+
+      <OptionGroup label="Image size" value={edge} onChange={setEdge} options={IMAGE_SIZES} />
+      <p className="pdf-form-hint">
+        {edge === null
+          ? 'Images go in at full size. Pick a smaller size to shrink large ones.'
+          : `Images longer than ${edge} px on a side are scaled down and re-compressed, unless that would take more space; the rest are left as they are. Each page is the size of its image.`}
+      </p>
 
       <button className="pdf-action-btn" disabled={files.length === 0 || processing} onClick={handleConvert}>
         <span className="material-symbols-outlined pdf-spinner" aria-hidden="true" style={{ display: processing ? 'inline-flex' : 'none' }}>progress_activity</span>
@@ -81,8 +73,15 @@ export function ImageToPdf() {
 
       <ErrorText message={error} />
 
-      {result && (
-        <ProcessedPdfActions fileName="images.pdf" outputBytes={result} />
+      {/* shown only for the files, order and size it was made from */}
+      {result && result.files === files && result.edge === edge && (
+        <>
+          <div className="pdf-file-info">
+            <span className="material-symbols-outlined" aria-hidden="true" style={{ color: 'var(--pdf-muted)' }}>storage</span>
+            <span>{formatSize(files.reduce((sum, f) => sum + f.size, 0))} of images → {formatSize(result.bytes.length)} PDF</span>
+          </div>
+          <ProcessedPdfActions fileName="images.pdf" outputBytes={result.bytes} />
+        </>
       )}
     </div>
   )

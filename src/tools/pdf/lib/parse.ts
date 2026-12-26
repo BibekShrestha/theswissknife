@@ -30,6 +30,7 @@ import {
   PDFParser,
   PDFRawStream,
   PDFRef,
+  PDFStreamWriter,
   PDFXRefStreamParser,
 } from 'pdf-lib'
 import { currentWork, inflateGuarded, PdfBombError, type Work } from './work'
@@ -40,7 +41,6 @@ interface ParserInternals {
   skipWhitespaceAndComments(): void
   parseObject(): PDFObject
   matchKeyword(keyword: number[]): boolean
-  shouldWaitForTick(): boolean
   parseIndirectObject(): Promise<PDFRef>
 }
 
@@ -123,7 +123,7 @@ export async function objectStreamsToUnpack(bytes: Uint8Array, work: Work = curr
 }
 
 /** Objects parsed between two work steps (progress reports from the worker). */
-const OBJECTS_PER_STEP = 2000
+export const OBJECTS_PER_STEP = 2000
 
 /** unpackObjectStreams: every object stream (true), none (false), or those numbered in the set. */
 export async function parsePdf(
@@ -131,14 +131,21 @@ export async function parsePdf(
   options: { hook?: ObjectHook; unpackObjectStreams: boolean | ReadonlySet<number>; work?: Work },
 ): Promise<PDFContext> {
   const work = options.work ?? currentWork()
-  const parser = PDFParser.forBytesWithOptions(bytes, 100)
+  // no ticks: pdf-lib would pause every 100 objects to let a page repaint, which a
+  // worker has no use for, and browsers stretch each pause to 4 ms — a minute per
+  // 1.5 million objects, without a step
+  const parser = PDFParser.forBytesWithOptions(bytes, Infinity)
   const p = parser as unknown as ParserInternals
   const unpack = options.unpackObjectStreams
   const isLive = (ref: PDFRef) => (typeof unpack === 'boolean' ? unpack : unpack.has(ref.objectNumber))
   const dead: PDFRef[] = []
   let parsed = 0
-  p.parseIndirectObject = async () => {
+  const count = () => {
     if (++parsed % OBJECTS_PER_STEP === 0) work.step()
+    return false
+  }
+  p.parseIndirectObject = async () => {
+    count()
     const ref = p.parseIndirectObjectHeader()
     p.skipWhitespaceAndComments()
     let object = p.parseObject()
@@ -153,7 +160,7 @@ export async function parsePdf(
     if (options.hook) object = await options.hook(ref, object)
     if (object instanceof PDFRawStream && type === PDFName.of('ObjStm')) {
       if (isLive(ref)) {
-        await PDFObjectStreamParser.forStream(await inflateGuarded(object, work), p.shouldWaitForTick).parseIntoContext()
+        await PDFObjectStreamParser.forStream(await inflateGuarded(object, work), count).parseIntoContext()
         return ref
       }
       dead.push(ref)
@@ -173,4 +180,22 @@ export async function parsePdf(
 export function documentFromContext(context: PDFContext, updateMetadata = true): PDFDocument {
   const Doc = PDFDocument as unknown as new (context: PDFContext, ignoreEncryption: boolean, updateMetadata: boolean) => PDFDocument
   return new Doc(context, true, updateMetadata)
+}
+
+/**
+ * doc.save(), reporting a step every couple of thousand objects and never
+ * pausing (see parsePdf): a part of a split file can hold a million.
+ */
+export async function savePdf(doc: PDFDocument): Promise<Uint8Array> {
+  await doc.flush()
+  const work = currentWork()
+  const writer = PDFStreamWriter.forContext(doc.context, Infinity)
+  let written = 0
+  ;(writer as unknown as { shouldWaitForTick(objects: number): boolean }).shouldWaitForTick = (objects) => {
+    const before = written
+    written += objects
+    if (Math.floor(written / OBJECTS_PER_STEP) > Math.floor(before / OBJECTS_PER_STEP)) work.step()
+    return false
+  }
+  return writer.serializeToBuffer()
 }

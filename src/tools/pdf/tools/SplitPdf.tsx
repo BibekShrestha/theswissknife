@@ -15,6 +15,13 @@ import { useDocState, usePdfDocument } from '../components/usePdfDocument'
 
 type SplitMode = 'parts' | 'extract'
 
+/**
+ * Splitting is what a file too big for the other tools needs, so it takes ten
+ * times their limit. The worker copies page content without decoding it, but the
+ * file, its parts and the ZIP are in memory together, so there is still one.
+ */
+const MAX_SPLIT_BYTES = 500 * 1024 * 1024
+
 /** Page runs between the cuts, as "1-3,4,5-9" — one file each. */
 function runsOf(total: number, cuts: ReadonlySet<number>): [number, number][] {
   const runs: [number, number][] = []
@@ -102,7 +109,7 @@ export function SplitPdf() {
     <div>
       <SubtoolHeader icon="content_cut" color="#ea580c" title="Split PDF" description="Cut a PDF into several files, or pull chosen pages out into a new one" />
 
-      <FileDropzone files={files} onFilesChange={setFiles} maxFiles={1} multiple={false} />
+      <FileDropzone files={files} onFilesChange={setFiles} maxFiles={1} maxSize={MAX_SPLIT_BYTES} multiple={false} />
       <FileList files={files} onFilesChange={setFiles} />
       <PagesLoading loading={loading} />
       <ErrorText message={loadError} />
