@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { FileDropzone, FileList } from '../components/FileDropzone'
 import { ProcessedPdfActions } from '../components/ProcessedPdfActions'
 import { ErrorText } from '../components/ErrorText'
-import { describeError } from '../lib/errors'
+import { useJobResult } from '../components/useJobResult'
+import { PdfInputError } from '../lib/errors'
 import { readBytes } from '../lib/files'
 import { runPdfJob } from '../runner'
 import { SubtoolHeader } from '../components/SubtoolHeader'
@@ -12,29 +13,16 @@ export function ProtectPdf() {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [show, setShow] = useState(false)
-  const [processing, setProcessing] = useState(false)
-  const [result, setResult] = useState<Uint8Array | null>(null)
-  const [error, setError] = useState('')
+  const { run, running: processing, result, error } = useJobResult<Uint8Array>([files[0], password, confirm])
 
   const mismatch = confirm !== '' && confirm !== password
 
   async function handleProtect() {
     if (files.length === 0 || !password) return
-    if (confirm !== password) {
-      setError('The two passwords do not match.')
-      return
-    }
-    setProcessing(true)
-    setError('')
-    setResult(null)
-
-    try {
-      setResult(await runPdfJob('protect', { bytes: await readBytes(files[0]), password }))
-    } catch (e) {
-      setError(describeError(e))
-    } finally {
-      setProcessing(false)
-    }
+    await run(async () => {
+      if (confirm !== password) throw new PdfInputError('The two passwords do not match.')
+      return runPdfJob('protect', { bytes: await readBytes(files[0]), password })
+    })
   }
 
   return (

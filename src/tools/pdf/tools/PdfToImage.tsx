@@ -2,34 +2,30 @@ import { useState } from 'react'
 import { saveAs } from 'file-saver'
 import { FileDropzone, FileList } from '../components/FileDropzone'
 import { ErrorText } from '../components/ErrorText'
-import { describeError, PdfInputError } from '../lib/errors'
+import { PdfInputError } from '../lib/errors'
 import { renderScale } from '../ops/read'
 import JSZip from 'jszip'
 import { SubtoolHeader } from '../components/SubtoolHeader'
 import { PageCard, PageGrid, PagesLoading, SelectionBar, usePageSelection } from '../components/PageGrid'
 import { usePdfDocument } from '../components/usePdfDocument'
+import { useJobResult } from '../components/useJobResult'
 
 export function PdfToImage() {
   const [files, setFiles] = useState<File[]>([])
   const { doc, error: loadError, loading } = usePdfDocument(files[0])
   const { selected, toggle, set } = usePageSelection(doc, 'all')
-  const [processing, setProcessing] = useState(false)
+  const picked = [...selected].sort((a, b) => a - b)
   const [progress, setProgress] = useState(0)
   // Blobs, not data: URLs — the site CSP forbids fetch() of data: URLs, and base64 strings cost a third more memory
-  const [images, setImages] = useState<{ page: number; blob: Blob }[]>([])
-  const [error, setError] = useState('')
-  const picked = [...selected].sort((a, b) => a - b)
+  const { run, running: processing, result: images, error } = useJobResult<{ page: number; blob: Blob }[]>([doc, picked.join()])
 
   async function handleConvert() {
     if (!doc || picked.length === 0) return
-    setProcessing(true)
     setProgress(0)
-    setError('')
-    setImages([])
-
-    try {
+    await run(async (replaced) => {
       const out: { page: number; blob: Blob }[] = []
       for (const [n, i] of picked.entries()) {
+        if (replaced()) break
         const page = await doc.getPage(i + 1)
         const base = page.getViewport({ scale: 1 })
         const viewport = page.getViewport({ scale: renderScale(base.width, base.height) })
@@ -48,23 +44,14 @@ export function PdfToImage() {
         if (!blob) throw new PdfInputError(`Page ${i + 1} is too large to render in this browser.`)
         out.push({ page: i, blob })
         page.cleanup()
-        setProgress(((n + 1) / picked.length) * 100)
+        if (!replaced()) setProgress(((n + 1) / picked.length) * 100)
       }
-      setImages(out)
-    } catch (e) {
-      setError(describeError(e))
-    } finally {
-      setProcessing(false)
-    }
-  }
-
-  function changeFiles(next: File[]) {
-    setFiles(next)
-    setImages([])
+      return out
+    })
   }
 
   async function downloadAll() {
-    if (images.length === 0) return
+    if (!images) return
     if (images.length === 1) {
       saveAs(images[0].blob, `page-${images[0].page + 1}.png`)
       return
@@ -78,8 +65,8 @@ export function PdfToImage() {
     <div>
       <SubtoolHeader icon="image" color="#16a34a" title="PDF to Image" description="Save the pages you pick as PNG images" />
 
-      <FileDropzone files={files} onFilesChange={changeFiles} maxFiles={1} multiple={false} />
-      <FileList files={files} onFilesChange={changeFiles} />
+      <FileDropzone files={files} onFilesChange={setFiles} maxFiles={1} multiple={false} />
+      <FileList files={files} onFilesChange={setFiles} />
       <PagesLoading loading={loading} />
       <ErrorText message={loadError} />
 
@@ -110,7 +97,7 @@ export function PdfToImage() {
 
       <ErrorText message={error} />
 
-      {images.length > 0 && (
+      {images && (
         <div className="pdf-processed">
           <div className="pdf-processed-header">
             <span className="material-symbols-outlined" aria-hidden="true" style={{ color: 'var(--ok)' }}>check_circle</span>

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { FileDropzone, FileList } from '../components/FileDropzone'
 import { ProcessedPdfActions } from '../components/ProcessedPdfActions'
 import { ErrorText } from '../components/ErrorText'
-import { describeError } from '../lib/errors'
+import { useJobResult } from '../components/useJobResult'
 import { readBytes } from '../lib/files'
 import { runPdfJob } from '../runner'
 import type { WatermarkPosition } from '../ops/edit'
@@ -14,9 +14,7 @@ export function Watermark() {
   const [text, setText] = useState('DRAFT')
   const [opacity, setOpacity] = useState(30)
   const [position, setPosition] = useState<WatermarkPosition>('center')
-  const [processing, setProcessing] = useState(false)
-  const [result, setResult] = useState<Uint8Array | null>(null)
-  const [error, setError] = useState('')
+  const { run, running: processing, result, error } = useJobResult<Uint8Array>([files[0], text, opacity, position])
 
   const positions: Option<WatermarkPosition>[] = [
     { value: 'center', label: 'Center', icon: 'center_focus_strong' },
@@ -29,17 +27,7 @@ export function Watermark() {
 
   async function handleAdd() {
     if (files.length === 0 || !text) return
-    setProcessing(true)
-    setResult(null)
-    setError('')
-
-    try {
-      setResult(await runPdfJob('watermark', { bytes: await readBytes(files[0]), options: { text, opacity: opacity / 100, position } }))
-    } catch (e) {
-      setError(describeError(e))
-    } finally {
-      setProcessing(false)
-    }
+    await run(async () => runPdfJob('watermark', { bytes: await readBytes(files[0]), options: { text, opacity: opacity / 100, position } }))
   }
 
   return (
