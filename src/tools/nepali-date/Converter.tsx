@@ -14,6 +14,8 @@ interface Props {
 }
 
 export function Converter({ value, onChange, copy }: Props) {
+  const [valid, setValid] = useState(true)
+  const [picks, setPicks] = useState(0)
   const bs = dayToBs(value)!
   const ad = dayToAd(value)
   const day = WEEKDAYS[weekday(value)]
@@ -31,15 +33,15 @@ export function Converter({ value, onChange, copy }: Props) {
     <div className="ndate-convert">
       <section className="ndate-card" aria-labelledby="ndate-convert-title">
         <h2 id="ndate-convert-title">Convert</h2>
-        <DateField label="Date" value={value} onChange={onChange} />
-        <dl className="ndate-facts" aria-live="polite">
+        <DateField key={picks} label="Date" value={value} onChange={onChange} onValid={setValid} />
+        <dl className={`ndate-facts${valid ? '' : ' ndate-old'}`} aria-live="polite">
           {rows.map((row) => (
             <div key={row.label}>
               <dt>{row.label}</dt>
               <dd>
                 <span lang={row.lang}>{row.text}</span>
                 {row.copyText && (
-                  <button type="button" onClick={() => void copy(row.copyText!, row.label)} aria-label={`Copy ${row.label}`} title="Copy">
+                  <button type="button" disabled={!valid} onClick={() => void copy(row.copyText!, row.label)} aria-label={`Copy ${row.label}`} title="Copy">
                     <span className="material-symbols-outlined" aria-hidden>content_copy</span>
                   </button>
                 )}
@@ -61,8 +63,11 @@ export function Converter({ value, onChange, copy }: Props) {
             </dd>
           </div>
         </dl>
+        {/* Below the results, so they stay put while a year is typed. */}
+        {!valid && <p className="ndate-note">Still showing {longBs(bs)} ({longAd(ad)}), not the date typed above.</p>}
       </section>
-      <MonthGrid value={value} onPick={onChange} />
+      {/* A new field per pick: picking the day already selected must still replace invalid text. */}
+      <MonthGrid value={value} onPick={(n) => { setPicks((p) => p + 1); onChange(n) }} />
     </div>
   )
 }

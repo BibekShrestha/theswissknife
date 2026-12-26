@@ -213,6 +213,17 @@ the precache list built by `scripts/sw-manifest.ts`.
   editor with input-aware autocomplete, state shared as `#z=` (gzipped) in the
   URL fragment. Engine quirks are in README.md's "jq engine notes" (argv ~1 MB
   crash guard, `$ARGS` emulation, `--args` unusable in-wasm).
+  `useSession.ts` owns filter/input/options: loaded from localStorage on
+  mount, saved after 500 ms and flushed on unmount and `pagehide`. When an
+  example, Clear, a file or a link replaces the user's own work
+  (`holdsWork` — not an untouched example), the old session is kept in memory
+  (module-level, so it survives a visit to another tool) for "Restore my
+  input". A link is not saved until it is edited; then the saved session moves
+  to the list in `jqplay.set-aside.v1`, still restorable after a reload, and
+  the fragment is dropped from the address bar so a reload shows the edits.
+  Restoring swaps: the work it replaces joins that list. A
+  session too large for storage is saved without its input, and the pane says
+  so.
 - `tools/jwt/` — JWT decode/verify/sign via WebCrypto (HS/RS/PS/ES/EdDSA).
 - `tools/ssl/` — `x509.ts` is a hand-written DER/X.509 parser (strict DER
   lengths, duplicate extensions and impossible dates rejected); chain
@@ -367,6 +378,11 @@ the precache list built by `scripts/sw-manifest.ts`.
   optionally attachments/JavaScript, garbage-collects, then re-parses its
   output for the "found → remain" counts and byte-compares page content;
   JPEG EXIF inside images is listed, not removed.
+  `FileDropzone` takes 50 MB a file unless the screen passes `maxSize`; Split
+  takes 500 MB, since a file too big for the other tools is what it is for.
+  Parsing and page edits never let pdf-lib pause on `setTimeout` (`parsePdf`,
+  `savePdf`): a worker has nothing to repaint, and at 4 ms a pause a file with
+  a million objects would sit silent past the deadline.
   Page tools never ask for typed page numbers: `components/usePdfDocument.ts`
   opens the chosen file with pdf.js, `components/PageThumb.tsx` draws each
   page small when it nears the screen (one render at a time per document),
@@ -395,6 +411,13 @@ the precache list built by `scripts/sw-manifest.ts`.
   security handler (reads R2–R6: RC4, AES-128, AES-256; Protect writes R6
   AES-256), and every other tool refuses encrypted input rather than writing
   a half-decrypted file.
+  Image to PDF can shrink images first (`lib/shrink.ts`, on the main thread
+  because it needs a canvas): anything longer than the chosen side is redrawn
+  upright on white in halving steps and saved as JPEG, or PNG for a non-JPEG
+  source, whichever takes less room *in the PDF* (pdf-lib re-deflates PNGs, so
+  the file size is no guide) — the original included, since scaling a
+  black-and-white scan can triple it. Images that already fit go in byte for
+  byte. It takes 200 MB an image, so a photo need not be resized elsewhere.
   Fill & Sign (`tools/FillSign.tsx`, screen parts in `fillsign/`, pipeline
   `ops/form.ts` as the `read-form` and `fill-sign` jobs) fills AcroForms and
   stamps pages. Fields (text with multiline/maxLength/comb, checkbox, radio,
@@ -819,7 +842,14 @@ the precache list built by `scripts/sw-manifest.ts`.
   reads year-first numbers and month names in any order (English spellings
   and Devanagari, Nepali digits) and refuses day-first numbers as
   ambiguous. Fiscal year = 1 Shrawan to end of Asar. Saturdays are counted
-  and marked; public holidays are not known. Fragment: `#d=<BS>` or
+  and marked; public holidays are not known. `DateField.tsx` keeps the text
+  of both boxes apart from the date: a date input reports every step of a
+  typed year (`0001-06-24` … `1995-06-24`), so a date is taken only when the
+  table covers it and the range error waits for a four-digit year or blur.
+  Until then `onValid(false)` makes the parent dim the older results, say
+  which date they are for and disable their copy buttons. When today is past
+  the table a note at the top says so (the tool opens on the last covered
+  day). Fragment: `#d=<BS>` or
   `#t=math&a=&b=&s=&o=&n=&u=` (`share.ts`). Classes use `ndate-`.
 - `tools/driving-test/` — Nepal's written driving license exam (Category B and
   A & K). The questions are content, not code: `data/category-<id>.json` (one
