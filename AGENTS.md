@@ -559,7 +559,16 @@ the precache list built by `scripts/sw-manifest.ts`.
   error rolls the batch back. Imports are exempt from `QUERY_TIMEOUT_MS`:
   the runner restarts their deadline on every progress report
   (`IMPORT_STALL_MS`). `/sqlite` takes a `takeHandoff('sqlite')` payload on
-  mount and offers it as an import into a new in-memory database.
+  mount and offers it as an import into the open database, or a new in-memory
+  one when none is open. `session.ts` holds the runner (its worker, the open
+  database) and all state about it at module level, read with `useSession`, so
+  leaving the tool closes nothing: unsaved edits, a running query and a
+  running import carry on, and the beforeunload prompt stays armed from any
+  tool. Write such state through the store, never `useState` — the component
+  may be gone when a request resolves. Close disposes the runner (requests
+  then reject with `RunnerClosedError`, which is not shown); leaving with
+  nothing open stops an idle worker (`releaseIfIdle`). Browse exports cover
+  the page on screen only, and the label and toast say so.
 - `tools/hash/` — SHA-1/256/384/512 digests and HMACs via WebCrypto only
   (no MD5: `crypto.subtle` lacks it, so don't advertise it). Files are read
   whole with `File.arrayBuffer` — no streaming. Compare (`compareDigest`)

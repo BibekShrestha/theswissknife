@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
-import { takeHandoff, type Handoff } from '../../shell/handoff'
+import { takeHandoff } from '../../shell/handoff'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
 import { useToast } from '../../shell/useToast'
-import { beforeUnloadHandler, discardMessage } from './guard'
-import { ROW_CAP, type DbInfo, type Page, type ResultSet, type SchemaObject, type ScriptResult } from './engine'
+import { discardMessage } from './guard'
+import { ROW_CAP, type ResultSet } from './engine'
 import {
   DEFAULT_READ,
   handoffSource,
@@ -15,10 +15,11 @@ import {
   type DataSource,
   type ReadOptions,
 } from './importer'
-import { ImportPanel, type DraftItem, type ImportRun, type ImportTarget } from './ImportPanel'
+import { ImportPanel, type DraftItem, type ImportTarget } from './ImportPanel'
 import { ResultGrid } from './ResultGrid'
-import { createSqliteRunner, QUERY_TIMEOUT_MS, SqliteTimeoutError, type SqliteRunner } from './runner'
+import { QUERY_TIMEOUT_MS, RunnerClosedError, SqliteTimeoutError } from './runner'
 import { Schema } from './Schema'
+import { disposeRunner, getRunner, getSession, releaseIfIdle, setters, useSession, type Draft } from './session'
 import {
   fileStem,
   formatBytes,
@@ -30,8 +31,6 @@ import {
   toCsv,
   toJson,
   type Cell,
-  type FileHeader,
-  type Sort,
 } from './sql'
 import './sqlite.css'
 
@@ -52,22 +51,11 @@ INSERT INTO notes (title, body) VALUES
   ('The string', 'NULL');
 SELECT * FROM notes;`
 
-interface Draft {
-  items: DraftItem[]
-  target: ImportTarget
-  emptyAsNull: boolean
-  /** Why the last attempt did not finish — a cancel or an error. */
-  outcome: string | null
-}
-
+// Next to the held session, not in the component: an import or a row count may
+// outlive the visit that started it, and Cancel must still reach it.
 let nextDraftKey = 0
-
-interface Opened {
-  name: string
-  /** null for a new empty database. */
-  size: number | null
-  header: FileHeader | null
-}
+let countRun = 0
+let importAbort: AbortController | null = null
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
@@ -80,81 +68,41 @@ function download(data: BlobPart, name: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+const {
+  setOpened, setOpening, setInfo, setSchema, setCounts, setTab, setTable, setSort, setOffset,
+  setPage, setPageError, setTotal, setSql, setScript, setRunning, setDirty, setUnsaved, setNotice,
+  setGeneration, setDraft, setImportRun,
+} = setters
+
 export default function SqliteTool() {
   const { toast, showToast } = useToast()
   const copy = useCopy(showToast)
-  const runnerRef = useRef<SqliteRunner | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const dataInput = useRef<HTMLInputElement>(null)
 
-  const [opened, setOpened] = useState<Opened | null>(null)
-  const [opening, setOpening] = useState(false)
-  const [info, setInfo] = useState<DbInfo | null>(null)
-  const [schema, setSchema] = useState<SchemaObject[]>([])
-  const [counts, setCounts] = useState<Record<string, number | null | undefined>>({})
-  const [tab, setTab] = useState<'browse' | 'sql'>('sql')
-  const [table, setTable] = useState<string | null>(null)
-  const [sort, setSort] = useState<Sort | null>(null)
-  const [offset, setOffset] = useState(0)
-  const [page, setPage] = useState<Page | null>(null)
-  const [pageError, setPageError] = useState<string | null>(null)
-  const [total, setTotal] = useState<number | null>(null)
-  const [sql, setSql] = useState('')
-  const [script, setScript] = useState<ScriptResult | null>(null)
-  const [running, setRunning] = useState(false)
-  const [dirty, setDirty] = useState(false)
-  /** Edits not yet exported — what closing, opening another file or leaving the page would lose. */
-  const [unsaved, setUnsavedState] = useState(false)
-  const unsavedRef = useRef(false)
-  const setUnsaved = useCallback((value: boolean) => {
-    unsavedRef.current = value
-    setUnsavedState(value)
-  }, [])
-  const [notice, setNotice] = useState<string | null>(null)
+  // Everything about the open database is held outside the component (see session.ts).
+  const {
+    opened, opening, info, schema, counts, tab, table, sort, offset, page, pageError, total, sql,
+    script, running, dirty, unsaved, notice, generation, draft, importRun,
+  } = useSession()
   const [dragging, setDragging] = useState(false)
-  /** Bumped whenever the data may have changed, so the browser refetches its page. */
-  const [generation, setGeneration] = useState(0)
-  const countRun = useRef(0)
-  const [draft, setDraft] = useState<Draft | null>(null)
-  const [importRun, setImportRun] = useState<ImportRun | null>(null)
-  const importAbort = useRef<AbortController | null>(null)
-  const openedRef = useRef(opened)
-  openedRef.current = opened
-  const schemaRef = useRef(schema)
-  schemaRef.current = schema
 
   /** Asks before `action` throws away unsaved edits; true when it may go ahead. */
   const confirmDiscard = useCallback((action: string) => {
-    const message = discardMessage(openedRef.current?.name ?? null, unsavedRef.current, action)
+    const message = discardMessage(getSession().opened?.name ?? null, getSession().unsaved, action)
     return message === null || window.confirm(message)
   }, [])
 
-  useEffect(() => {
-    const handler = beforeUnloadHandler(() => unsavedRef.current)
-    window.addEventListener('beforeunload', handler)
-    return () => window.removeEventListener('beforeunload', handler)
-  }, [])
-
-  useEffect(() => {
-    const runner = createSqliteRunner(
-      () => new Worker(new URL('./sqlite.worker.ts', import.meta.url), { type: 'module' }),
-    )
-    runnerRef.current = runner
-    return () => {
-      runnerRef.current = null
-      runner.dispose()
-    }
-  }, [])
+  useEffect(() => releaseIfIdle, [])
 
   /** Re-reads the schema, then counts each table's rows one by one in the background. */
   const refresh = useCallback(async () => {
-    const runner = runnerRef.current
-    if (!runner) return
+    const runner = getRunner()
     const objects = await runner.call('schema', {})
     setSchema(objects)
     setInfo(await runner.call('info', {}))
     setGeneration((g) => g + 1)
-    const run = ++countRun.current
+    const run = ++countRun
     setCounts({})
     for (const object of objects) {
       if (object.type !== 'table') continue
@@ -165,13 +113,15 @@ export default function SqliteTool() {
         if (error instanceof SqliteTimeoutError) throw error
         count = null
       }
-      if (run !== countRun.current) return
+      if (run !== countRun) return
       setCounts((prev) => ({ ...prev, [object.name]: count }))
     }
   }, [])
 
   const report = useCallback(
     (error: unknown) => {
+      // Close stopped it: there is nothing left to report on.
+      if (error instanceof RunnerClosedError) return
       const message = error instanceof Error ? error.message : String(error)
       setNotice(message)
       if (error instanceof SqliteTimeoutError) {
@@ -186,8 +136,7 @@ export default function SqliteTool() {
 
   const openBytes = useCallback(
     async (name: string, bytes: Uint8Array | null) => {
-      const runner = runnerRef.current
-      if (!runner) return
+      const runner = getRunner()
       if (bytes) {
         const reason = rejectReason(bytes)
         if (reason) {
@@ -199,7 +148,7 @@ export default function SqliteTool() {
       setNotice(null)
       try {
         await runner.open(bytes)
-        countRun.current++
+        countRun++
         setOpened({ name, size: bytes ? bytes.length : null, header: bytes ? parseHeader(bytes) : null })
         setDirty(false)
         setUnsaved(false)
@@ -220,7 +169,10 @@ export default function SqliteTool() {
         }
         await refresh()
       } catch (error) {
+        if (error instanceof RunnerClosedError) return
         setOpened(null)
+        setDirty(false)
+        setUnsaved(false)
         setNotice(`${name}: ${error instanceof Error ? error.message : String(error)}`)
       } finally {
         setOpening(false)
@@ -231,13 +183,9 @@ export default function SqliteTool() {
 
   // ---- import ------------------------------------------------------------
 
-  const draftRef = useRef(draft)
-  draftRef.current = draft
-
   /** Plans one file's table in the worker; a stale answer (options changed meanwhile) is dropped. */
   const analyzeItem = useCallback(async (key: number, source: DataSource, options: ReadOptions) => {
-    const runner = runnerRef.current
-    if (!runner) return
+    const runner = getRunner()
     const patch = (fields: Partial<DraftItem>) =>
       setDraft((prev) =>
         prev && {
@@ -257,10 +205,10 @@ export default function SqliteTool() {
   const stageFiles = useCallback(
     (sources: DataSource[], target?: ImportTarget) => {
       if (sources.length === 0) return
-      const prev = draftRef.current
-      const into = prev?.target ?? target ?? (openedRef.current ? 'current' : 'new')
+      const prev = getSession().draft
+      const into = prev?.target ?? target ?? (getSession().opened ? 'current' : 'new')
       const taken = [
-        ...(into === 'current' ? schemaRef.current.map((o) => o.name) : []),
+        ...(into === 'current' ? getSession().schema.map((o) => o.name) : []),
         ...(prev?.items.map((item) => item.table) ?? []),
       ]
       const emptyAsNull = prev?.emptyAsNull ?? true
@@ -272,7 +220,6 @@ export default function SqliteTool() {
       const next: Draft = prev
         ? { ...prev, items: [...prev.items, ...added], outcome: null }
         : { items: added, target: into, emptyAsNull, outcome: null }
-      draftRef.current = next
       setDraft(next)
       for (const item of added) void analyzeItem(item.key, item.source, item.options)
     },
@@ -301,11 +248,12 @@ export default function SqliteTool() {
   })
 
   const runImport = async () => {
-    const runner = runnerRef.current
-    if (!runner || !draft || importRun) return
+    if (!draft || importRun) return
+    if (draft.target === 'new' && !confirmDiscard('Import into a new database')) return
+    const runner = getRunner()
     const jobs = draft.items.map((item) => ({ source: item.source, options: item.options, table: item.table }))
     const controller = new AbortController()
-    importAbort.current = controller
+    importAbort = controller
     setImportRun({ progress: null, cancelling: false })
     setDraft({ ...draft, outcome: null })
     try {
@@ -317,7 +265,12 @@ export default function SqliteTool() {
         signal: controller.signal,
         onProgress: (progress) => setImportRun((prev) => prev && { ...prev, progress }),
       })
-      setDraft(null)
+      // Only what was imported: a file handed over meanwhile is still to do.
+      const imported = new Set(draft.items.map((item) => item.key))
+      setDraft((prev) => {
+        const items = prev?.items.filter((item) => !imported.has(item.key)) ?? []
+        return prev && items.length > 0 ? { ...prev, items } : null
+      })
       setDirty(true)
       setUnsaved(true)
       const first = done[0]?.table
@@ -337,29 +290,30 @@ export default function SqliteTool() {
       setDraft((prev) => prev && { ...prev, outcome: message })
       if (error instanceof SqliteTimeoutError) report(error)
     } finally {
-      importAbort.current = null
+      importAbort = null
       setImportRun(null)
     }
   }
 
   const cancelImport = () => {
-    importAbort.current?.abort()
+    importAbort?.abort()
     setImportRun((prev) => prev && { ...prev, cancelling: true })
   }
 
-  // Another tool ("Query with SQL" in the CSV viewer) handed over a file. The
-  // ref keeps it across StrictMode's mount-unmount-mount, which would
-  // otherwise consume it on the first, discarded mount.
-  const handoff = useRef<Handoff | null | undefined>(undefined)
+  // Another tool ("Query with SQL" in the CSV viewer) handed over a file. It
+  // is staged in the held session, so StrictMode's second mount, which finds
+  // the hand-off already taken, still shows it. Sending a file again replaces
+  // the copy left waiting from last time.
   useEffect(() => {
-    if (handoff.current === undefined) handoff.current = takeHandoff('sqlite')
-    const payload = handoff.current
+    const payload = takeHandoff('sqlite')
     if (!payload) return
-    stageFiles([handoffSource(payload)], 'new')
-    return () => {
-      draftRef.current = null
-      setDraft(null)
+    if (!getSession().importRun) {
+      setDraft((prev) => {
+        const items = prev?.items.filter((item) => !item.source.handoff) ?? []
+        return prev && items.length > 0 ? { ...prev, items } : null
+      })
     }
+    stageFiles([handoffSource(payload)])
   }, [stageFiles])
 
   // ---- files -------------------------------------------------------------
@@ -382,7 +336,6 @@ export default function SqliteTool() {
       if ((db || (other && data.length === 0)) && !confirmDiscard(`Open ${(db ?? other)!.name}`)) return
       if (db) {
         await openBytes(db.name, db.bytes)
-        schemaRef.current = await (runnerRef.current?.call('schema', {}) ?? Promise.resolve([]))
       } else if (other && data.length === 0) {
         // A .db that is not SQLite: let openBytes say why.
         await openBytes(other.name, other.bytes)
@@ -419,8 +372,8 @@ export default function SqliteTool() {
   const browsed = schema.find((o) => o.name === table && (o.type === 'table' || o.type === 'view'))
 
   useEffect(() => {
-    const runner = runnerRef.current
-    if (!runner || !opened || !table || !browsed) return
+    if (!opened || !table || !browsed) return
+    const runner = getRunner()
     let live = true
     setPageError(null)
     const fetchPage = async () => {
@@ -432,9 +385,9 @@ export default function SqliteTool() {
       setPage(next)
     }
     fetchPage().catch((error) => {
-      if (!live) return
+      // A timeout reset the database, whether or not this page is still wanted.
       if (error instanceof SqliteTimeoutError) report(error)
-      else setPageError(error instanceof Error ? error.message : String(error))
+      else if (live && !(error instanceof RunnerClosedError)) setPageError(error instanceof Error ? error.message : String(error))
     })
     return () => {
       live = false
@@ -455,8 +408,8 @@ export default function SqliteTool() {
   const editor = useRef<HTMLTextAreaElement>(null)
 
   const runSql = async () => {
-    const runner = runnerRef.current
-    if (!runner || running) return
+    if (running) return
+    const runner = getRunner()
     const el = editor.current
     const selection = el && el.selectionStart !== el.selectionEnd ? sql.slice(el.selectionStart, el.selectionEnd) : ''
     const text = selection.trim() ? selection : sql
@@ -491,8 +444,7 @@ export default function SqliteTool() {
   const stem = opened && opened.size !== null ? fileStem(opened.name) : 'database'
 
   const exportDb = async () => {
-    const runner = runnerRef.current
-    if (!runner) return
+    const runner = getRunner()
     try {
       const bytes = await runner.call('export', {})
       const name = dirty && opened?.size !== null ? `${stem}-edited.sqlite` : `${stem}.sqlite`
@@ -506,7 +458,8 @@ export default function SqliteTool() {
 
   const close = () => {
     if (!confirmDiscard('Close it')) return
-    countRun.current++
+    disposeRunner()
+    countRun++
     setOpened(null)
     setInfo(null)
     setSchema([])
@@ -519,18 +472,29 @@ export default function SqliteTool() {
     setNotice(null)
   }
 
-  const exportBar = (columns: string[], rows: Cell[][], name: string) => (
-    <span className="sqlite-export">
-      <button type="button" onClick={() => void copy(toCsv(columns, rows), 'CSV')} title="Copy as CSV">Copy CSV</button>
-      <button type="button" onClick={() => void copy(toJson(columns, rows), 'JSON')} title="Copy as JSON">Copy JSON</button>
-      <button type="button" onClick={() => download(toCsv(columns, rows), `${name}.csv`, 'text/csv')} title="Download CSV">
-        <span className="material-symbols-outlined" aria-hidden>download</span>CSV
-      </button>
-      <button type="button" onClick={() => download(toJson(columns, rows), `${name}.json`, 'application/json')} title="Download JSON">
-        <span className="material-symbols-outlined" aria-hidden>download</span>JSON
-      </button>
-    </span>
-  )
+  /** `total` is how many rows there are to have, when `rows` may be only a page of them. */
+  const exportBar = (columns: string[], rows: Cell[][], name: string, total = rows.length) => {
+    const extent =
+      total > rows.length
+        ? `${rows.length.toLocaleString()} of ${total.toLocaleString()} rows`
+        : `${rows.length.toLocaleString()} row${rows.length === 1 ? '' : 's'}`
+    const save = (text: string, ext: string, type: string) => {
+      download(text, `${name}.${ext}`, type)
+      showToast(`Saved ${extent}`)
+    }
+    return (
+      <>
+        <button type="button" onClick={() => void copy(toCsv(columns, rows), extent)} title="Copy as CSV">Copy CSV</button>
+        <button type="button" onClick={() => void copy(toJson(columns, rows), extent)} title="Copy as JSON">Copy JSON</button>
+        <button type="button" onClick={() => save(toCsv(columns, rows), 'csv', 'text/csv')} title="Download CSV">
+          <span className="material-symbols-outlined" aria-hidden>download</span>CSV
+        </button>
+        <button type="button" onClick={() => save(toJson(columns, rows), 'json', 'application/json')} title="Download JSON">
+          <span className="material-symbols-outlined" aria-hidden>download</span>JSON
+        </button>
+      </>
+    )
+  }
 
   const resultBlock = (result: ResultSet, i: number) => (
     <section key={i} className="sqlite-result" aria-label={`Statement ${i + 1}`}>
@@ -543,7 +507,9 @@ export default function SqliteTool() {
           {' · '}
           {result.elapsedMs.toFixed(1)} ms
         </span>
-        {result.columns.length > 0 && exportBar(result.columns, result.rows, `${stem}-result-${i + 1}`)}
+        {result.columns.length > 0 && (
+          <span className="sqlite-export">{exportBar(result.columns, result.rows, `${stem}-result-${i + 1}`)}</span>
+        )}
       </header>
       {result.truncated && (
         <p className="sqlite-truncated">
@@ -705,7 +671,12 @@ export default function SqliteTool() {
                       </button>
                       {sort && <span className="sqlite-meta">sorted by {sort.column} {sort.dir === 'asc' ? '↑' : '↓'}</span>}
                       {page && <span className="sqlite-meta">{page.elapsedMs.toFixed(1)} ms</span>}
-                      {page && exportBar(page.columns, page.rows, `${fileStem(table)}-page-${pageIndex + 1}`)}
+                      {page && (
+                        <span className="sqlite-export" role="group" aria-labelledby="sqlite-export-page">
+                          <span id="sqlite-export-page" className="sqlite-meta">This page:</span>
+                          {exportBar(page.columns, page.rows, `${fileStem(table)}-page-${pageIndex + 1}`, total ?? undefined)}
+                        </span>
+                      )}
                     </header>
                     {pageError ? (
                       <p className="sqlite-error" role="alert">{pageError}</p>
