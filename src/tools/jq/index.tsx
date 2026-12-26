@@ -289,7 +289,7 @@ export default function App() {
               {options.nullInput && <em className="pane-note"> — -n: read only via input/inputs</em>}
             </span>
             <span className="pane-meta">{inputBytes.toLocaleString()} B</span>
-            {saveNote && <span className="jq-save-note">{saveNote}</span>}
+            <span className="jq-save-note" role="status">{saveNote}</span>
             <div className="pane-actions">
               {canRestore && (
                 <button className="jq-restore" onClick={onRestore} title="Bring back the filter, input and options you had before">

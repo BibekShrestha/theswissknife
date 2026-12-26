@@ -190,6 +190,15 @@ describe('jq-1: replacing your own session can be undone', () => {
     expect(inputEl().value).toBe('{"file": 1}')
   })
 
+  it('after Clear, a visit to another tool and an example', async () => {
+    await load('')
+    await clear()
+    await leave()
+    await enter()
+    await pickExample('Object → CSV')
+    await expectMineBack()
+  })
+
   it('after an example was tweaked and another one picked', async () => {
     await load('')
     await pickExample('Object → CSV')
@@ -255,9 +264,48 @@ describe('jq-2: a shared link leaves the saved session alone', () => {
     expect(screen()).toEqual({ filter: mine.filter, input: mine.input })
     expect(stored()).toEqual(mine)
 
+    // the edits were on disk before the click, so they still are after it
     await load()
     expect(filterEl().value).toBe(mine.filter)
+    await click(restoreButton()!)
+    expect(filterEl().value).toBe('.shared | .edited')
+  })
+
+  it('keeps it through a second edited link', async () => {
+    await load(await linkTo(shared))
+    await type(filterEl(), '.first')
+    await autosave()
+    await load(await linkTo({ ...shared, input: '{"second": 1}' }))
+    await type(filterEl(), '.second')
+    await autosave()
+    await load()
+    expect(filterEl().value).toBe('.second')
+    await click(restoreButton()!)
+    expect(filterEl().value).toBe('.first')
+    await autosave()
+    await load()
+    await click(restoreButton()!)
+    await click(restoreButton()!)
+    expect(screen()).toEqual({ filter: mine.filter, input: mine.input })
+  })
+
+  it('offers nothing to restore when the own session is back anyway', async () => {
+    await load(await linkTo(shared))
+    history.replaceState(null, '', '/uuid')
+    await leave()
+    await enter()
+    expect(screen()).toEqual({ filter: mine.filter, input: mine.input })
     expect(restoreButton()).toBeUndefined()
+  })
+
+  it('brings back what another tab saved since', async () => {
+    await load(await linkTo(shared))
+    const newer = { ...mine, input: '{"newer": 1}' }
+    localStorage.setItem(KEY, JSON.stringify(newer))
+    await click(restoreButton()!)
+    await autosave()
+    expect(inputEl().value).toBe(newer.input)
+    expect(stored()!.input).toBe(newer.input)
   })
 
   it('sets the own session aside even when storage has no room for two copies', async () => {

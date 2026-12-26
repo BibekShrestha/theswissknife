@@ -1,30 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  clearSetAside,
   decodeShareHash,
   holdsWork,
   loadInitialState,
+  loadSaved,
   loadSetAside,
+  MAX_KEPT,
   sameState,
   saveState,
   setAsideSaved,
+  updateSetAside,
   type AppState,
   type SaveResult,
 } from './persist'
 
 const SAVE_DELAY_MS = 500
-const MAX_KEPT = 10
 
 /**
  * What storage does not hold, kept while the page is open so a visit to
  * another tool doesn't drop it. `kept`: the user's sessions that something
  * else replaced, latest last. `unsaved`: the current one, when too large.
+ * `untouched`: an example, a cleared session or a link as it arrived — not
+ * worth keeping.
  */
-const memory: { kept: AppState[] | null; unsaved: AppState | null } = { kept: null, unsaved: null }
-
-function initialKept(): AppState[] {
-  const aside = loadSetAside()
-  return aside ? [aside] : []
+const memory: { kept: AppState[] | null; unsaved: AppState | null; untouched: AppState | null } = {
+  kept: null,
+  unsaved: null,
+  untouched: null,
 }
 
 function dropFragment() {
@@ -38,7 +40,10 @@ export function useSession() {
   const [input, setInput] = useState(initial.input)
   const [options, setOptions] = useState(initial.options)
   const [autoRun, setAutoRun] = useState(initial.autoRun)
-  const [kept, setKeptState] = useState(() => (memory.kept ??= initialKept()))
+  const [kept, setKeptState] = useState(
+    // The one storage gave back is on screen, so there is nothing to restore it from.
+    () => (memory.kept = (memory.kept ?? loadSetAside()).filter((s) => !sameState(s, initial))),
+  )
   const [saveResult, setSaveResult] = useState<SaveResult>('saved')
   const [inputLost, setInputLost] = useState('inputLost' in initial)
 
@@ -53,8 +58,8 @@ export function useSession() {
   const dirty = useRef(false)
   /** Storage still holds the user's session from before a link was opened. */
   const fromLink = useRef(false)
-  /** An example, a cleared session or a link as it arrived — not worth keeping. */
-  const untouched = useRef<AppState | null>(null)
+  /** That session as this page last saw it; another tab may have saved a newer one. */
+  const beforeLink = useRef<AppState | null>(null)
   /** What the share fragment in the address bar describes. */
   const inUrl = useRef<AppState | null>(null)
 
@@ -66,14 +71,18 @@ export function useSession() {
   const flush = useCallback(() => {
     if (!dirty.current) return
     dirty.current = false
-    if (fromLink.current) setAsideSaved()
+    if (fromLink.current) {
+      const saved = setAsideSaved()
+      const seen = beforeLink.current
+      if (saved && seen) setKept(memory.kept!.map((s) => (sameState(s, seen) ? saved : s)))
+    }
     fromLink.current = false
     const state = latest.current
     const result = saveState(inputLostRef.current && !state.input ? { ...state, inputLost: true } : state)
     settled.current = state
     memory.unsaved = result === 'saved' ? null : state
     setSaveResult(result)
-  }, [])
+  }, [setKept])
 
   useEffect(() => {
     if (session.input) setInputLost(false)
@@ -104,8 +113,7 @@ export function useSession() {
     setAutoRun(state.autoRun)
   }, [])
 
-  const isOwnWork = (state: AppState) =>
-    holdsWork(state) && !(untouched.current && sameState(state, untouched.current))
+  const isOwnWork = (state: AppState) => holdsWork(state) && !(memory.untouched && sameState(state, memory.untouched))
 
   /** Swap in something the user did not type, keeping what they had. `own`: the new input is theirs too (a file). */
   const replace = useCallback(
@@ -113,25 +121,31 @@ export function useSession() {
       const before = latest.current
       const after = { ...before, ...next }
       if (sameState(before, after)) return
-      if (isOwnWork(before)) setKept([...memory.kept!, before].slice(-MAX_KEPT))
-      untouched.current = own ? null : after
+      if (isOwnWork(before)) setKept([...memory.kept!.filter((s) => !sameState(s, before)), before].slice(-MAX_KEPT))
+      memory.untouched = own ? null : after
       show(after)
     },
     [setKept, show],
   )
 
-  /** Back to the last session replaced. Work done since goes to the far end of the list, so it can be reached again. */
+  /**
+   * Back to the last session replaced. Work done since goes to the far end of
+   * the list, so it can be reached again, and to storage, where it just was.
+   */
   const restore = useCallback(() => {
     const before = latest.current
-    const rest = memory.kept!.slice()
-    const back = rest.pop()
-    if (!back) return
-    setKept(isOwnWork(before) ? [before, ...rest] : rest)
-    const aside = loadSetAside()
-    if (aside && sameState(aside, back)) clearSetAside()
-    untouched.current = null
-    fromLink.current = false
-    show(back)
+    const rest = memory.kept!.filter((s) => !sameState(s, before))
+    let back = rest.pop()
+    if (back) {
+      if (fromLink.current && beforeLink.current && sameState(back, beforeLink.current)) back = loadSaved() ?? back
+      const own = isOwnWork(before)
+      if (own) rest.unshift(before)
+      updateSetAside({ out: back, add: own ? before : undefined })
+      memory.untouched = null
+      fromLink.current = false
+      show(back)
+    }
+    setKept(rest)
   }, [setKept, show])
 
   // shared link (#z= gzipped, #s= legacy) — decoded async, wins over storage
@@ -146,6 +160,7 @@ export function useSession() {
       flush()
       settled.current = st
       fromLink.current = true
+      beforeLink.current = latest.current
       replace(st)
     })
     return () => {

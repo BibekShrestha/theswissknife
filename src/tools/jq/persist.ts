@@ -14,8 +14,9 @@ export interface SavedState extends AppState {
 }
 
 const STORAGE_KEY = 'jqplay.state.v1'
-/** The user's session from before they edited one opened from a link. */
-const SET_ASIDE_KEY = 'jqplay.before-link.v1'
+/** The user's sessions that an edited link or a restore replaced, latest last. */
+const SET_ASIDE_KEY = 'jqplay.set-aside.v1'
+export const MAX_KEPT = 10
 
 function b64urlFromBytes(bytes: Uint8Array): string {
   let bin = ''
@@ -150,20 +151,24 @@ export function holdsWork({ filter, input, options }: AppState): boolean {
   )
 }
 
-function readState(key: string): SavedState | null {
+function readJson(key: string): unknown {
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(key) ?? 'null')
-    const st = normalize(raw as Partial<AppState> | null)
-    return st && (raw as SavedState).inputLost === true ? { ...st, inputLost: true } : st
+    return JSON.parse(localStorage.getItem(key) ?? 'null')
   } catch {
     return null
   }
 }
 
+export function loadSaved(): SavedState | null {
+  const raw = readJson(STORAGE_KEY)
+  const st = normalize(raw as Partial<AppState> | null)
+  return st && (raw as SavedState).inputLost === true ? { ...st, inputLost: true } : st
+}
+
 /** The previous session, or the sample (share links are decoded async in useSession). */
 export function loadInitialState(): SavedState {
   return (
-    readState(STORAGE_KEY) ?? {
+    loadSaved() ?? {
       filter: DEFAULT_EXAMPLE.filter,
       input: DEFAULT_EXAMPLE.input,
       options: { ...defaultOptions, ...(DEFAULT_EXAMPLE.options ?? {}) },
@@ -194,26 +199,38 @@ export function saveState(state: SavedState): SaveResult {
   }
 }
 
+export function loadSetAside(): AppState[] {
+  const raw = readJson(SET_ASIDE_KEY)
+  return Array.isArray(raw) ? raw.flatMap((entry) => normalize(entry) ?? []) : []
+}
+
+/** Change the sessions set aside: `out` is on screen again, `add` no longer is. Older ones go only when there is no room. */
+export function updateSetAside({ out, add }: { out?: AppState; add?: AppState }) {
+  const next = loadSetAside().filter((s) => !(out && sameState(s, out)) && !(add && sameState(s, add)))
+  if (add) next.push(add)
+  try {
+    if (!next.length) return localStorage.removeItem(SET_ASIDE_KEY)
+  } catch {
+    return // storage unavailable
+  }
+  for (let from = Math.max(0, next.length - MAX_KEPT); from < next.length; from++) {
+    try {
+      return localStorage.setItem(SET_ASIDE_KEY, JSON.stringify(next.slice(from)))
+    } catch {
+      // no room: try without the oldest — useSession still has them all in memory
+    }
+  }
+}
+
 /** Put the saved session out of the way of an edited link's. Moved, not copied: two copies may not fit. */
-export function setAsideSaved() {
+export function setAsideSaved(): AppState | null {
+  const saved = loadSaved()
+  if (!saved || !holdsWork(saved)) return null
   try {
-    const saved = readState(STORAGE_KEY)
-    if (!saved || !holdsWork(saved)) return
     localStorage.removeItem(STORAGE_KEY)
-    localStorage.setItem(SET_ASIDE_KEY, JSON.stringify(saved))
   } catch {
-    // storage unavailable — useSession still has it in memory
+    return saved
   }
-}
-
-export function loadSetAside(): AppState | null {
-  return readState(SET_ASIDE_KEY)
-}
-
-export function clearSetAside() {
-  try {
-    localStorage.removeItem(SET_ASIDE_KEY)
-  } catch {
-    // storage unavailable
-  }
+  updateSetAside({ add: saved })
+  return saved
 }

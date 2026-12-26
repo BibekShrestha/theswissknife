@@ -219,8 +219,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   (`holdsWork` — not an untouched example), the old session is kept in memory
   (module-level, so it survives a visit to another tool) for "Restore my
   input". A link is not saved until it is edited; then the saved session moves
-  to `jqplay.before-link.v1`, still restorable after a reload, and the
-  fragment is dropped from the address bar so a reload shows the edits. A
+  to the list in `jqplay.set-aside.v1`, still restorable after a reload, and
+  the fragment is dropped from the address bar so a reload shows the edits.
+  Restoring swaps: the work it replaces joins that list. A
   session too large for storage is saved without its input, and the pane says
   so.
 - `tools/jwt/` — JWT decode/verify/sign via WebCrypto (HS/RS/PS/ES/EdDSA).
