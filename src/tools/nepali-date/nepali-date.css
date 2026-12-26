@@ -34,6 +34,9 @@
 .ndate-facts dd button, .ndate-line button { align-items: center; background: transparent; border: 1px solid var(--border); display: inline-flex; height: 24px; justify-content: center; padding: 0; width: 26px; }
 .ndate-facts .material-symbols-outlined, .ndate-line .material-symbols-outlined { font-size: 15px; }
 
+/* Results of an earlier date, while the one typed above them is invalid */
+.ndate-old, .ndate-old .ndate-note { color: var(--muted); }
+
 .ndate-month-head { align-items: center; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); justify-content: space-between; }
 .ndate-month-head h2 { align-items: baseline; display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .ndate-month-head h2 [lang='ne'] { font-size: var(--fs-md); letter-spacing: 0; text-transform: none; }
