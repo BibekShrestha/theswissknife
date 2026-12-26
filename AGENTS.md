@@ -395,6 +395,11 @@ the precache list built by `scripts/sw-manifest.ts`.
   security handler (reads R2–R6: RC4, AES-128, AES-256; Protect writes R6
   AES-256), and every other tool refuses encrypted input rather than writing
   a half-decrypted file.
+  Image to PDF can shrink images first (`lib/shrink.ts`, on the main thread
+  because it needs a canvas): anything longer than the chosen side is redrawn
+  upright on white in halving steps and saved as JPEG, or PNG when a non-JPEG
+  source comes out no larger that way; images that already fit go in byte for
+  byte. It takes 200 MB an image, so a photo need not be resized elsewhere.
   Fill & Sign (`tools/FillSign.tsx`, screen parts in `fillsign/`, pipeline
   `ops/form.ts` as the `read-form` and `fill-sign` jobs) fills AcroForms and
   stamps pages. Fields (text with multiline/maxLength/comb, checkbox, radio,
