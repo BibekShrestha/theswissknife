@@ -146,6 +146,11 @@
   color: var(--text);
 }
 
+.regex-flag-hint {
+  width: 100%;
+  margin: 0;
+}
+
 .regex-warn {
   flex-wrap: nowrap;
   border-color: var(--warn);

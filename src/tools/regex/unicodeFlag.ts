@@ -1,0 +1,22 @@
+import { parseRegex } from './syntax/parser'
+
+export interface BlockingFlag {
+  flag: 'u' | 'v'
+  /** The pattern also uses syntax that only works with the flag, so dropping it changes what matches. */
+  needed: boolean
+}
+
+/** Escapes that mean something else without u or v: \p{…}, \u{…}, \q{…}. */
+const UNICODE_ESCAPE = /^\\[pPuq]\{$/
+
+/**
+ * The u or v flag when it is all that makes an invalid pattern invalid: both
+ * refuse escapes like \- and \_ that JavaScript otherwise accepts.
+ */
+export function blockingFlag(pattern: string, flags: string): BlockingFlag | null {
+  const flag = flags.includes('u') ? 'u' : flags.includes('v') ? 'v' : null
+  if (!flag || parseRegex(pattern, flags).ok || !parseRegex(pattern, flags.replace(flag, '')).ok) return null
+  const escapes = pattern.match(/\\[^]\{?/g) ?? []
+  const needed = escapes.some((escape) => UNICODE_ESCAPE.test(escape)) || (flag === 'v' && /--|&&/.test(pattern))
+  return { flag, needed }
+}

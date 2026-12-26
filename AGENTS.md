@@ -249,7 +249,10 @@ the precache list built by `scripts/sw-manifest.ts`.
   `regex.worker.ts` via `runner.ts`, which terminates the worker after
   `REGEX_TIMEOUT_MS` and spawns a fresh one, so catastrophic backtracking costs
   an error message, not a frozen tab. Nothing user-supplied runs on the main
-  thread. `syntax/parser.ts` is a hand-written ES2025 parser (Annex B, modifiers,
+  thread. The lab starts with `g` alone: `u` refuses everyday escapes such as
+  `\-`, and `unicodeFlag.ts` offers to turn off a `u`/`v` that is all a
+  pattern fails on.
+  `syntax/parser.ts` is a hand-written ES2025 parser (Annex B, modifiers,
   duplicate named groups, v-flag class sets); its validity is fuzzed against
   the engine in `parser.test.ts`, so keep that test green when touching it —
   only `\p{…}` names are looked up by compiling `\p{Name}` alone. It feeds the
