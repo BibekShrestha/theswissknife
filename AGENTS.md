@@ -84,8 +84,8 @@ missing from any of them, including the README table.
   wired up.
 - **Tools must stay lazy.** Nothing outside `shell/` may be imported by
   `main.tsx`/landing. `npm run build` ends with `scripts/check-bundle.mjs`:
-  the entry chunk plus its static imports is ~67.5 KiB gz (react + shell +
-  registry) against a budget of 65.9 KiB + 0.08 KiB per tool, so registry
+  the entry chunk plus its static imports is ~75.2 KiB gz (react + shell +
+  registry) against a budget of 73.1 KiB + 0.08 KiB per tool, so registry
   lines alone never trip it. Adding a tool should move it by ~0.05 KiB (its
   registry line; taglines load lazily); a jump of kilobytes means the tool
   leaked into the eager graph.
