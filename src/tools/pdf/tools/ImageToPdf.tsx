@@ -62,8 +62,8 @@ export function ImageToPdf() {
       <OptionGroup label="Image size" value={edge} onChange={setEdge} options={IMAGE_SIZES} />
       <p className="pdf-form-hint">
         {edge === null
-          ? 'Images go in at full size. Pick a smaller size to make a smaller PDF.'
-          : `Images longer than ${edge} px on a side are scaled down and re-compressed; smaller ones are left as they are. Each page is the size of its image.`}
+          ? 'Images go in at full size. Pick a smaller size to shrink large ones.'
+          : `Images longer than ${edge} px on a side are scaled down and re-compressed, unless that would take more space; the rest are left as they are. Each page is the size of its image.`}
       </p>
 
       <button className="pdf-action-btn" disabled={files.length === 0 || processing} onClick={handleConvert}>

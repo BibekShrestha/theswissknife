@@ -67,13 +67,34 @@ async function encode(canvas: HTMLCanvasElement, type: 'image/png' | 'image/jpeg
 }
 
 /**
+ * The bytes these pixels take inside the PDF as a PNG: pdf-lib unpacks PNGs
+ * and deflates the plain RGB again, which can be half the file's own size
+ * (a black-and-white scan) or several times it.
+ */
+async function pngCost(canvas: HTMLCanvasElement): Promise<number> {
+  const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+  const rgb = new Uint8Array((data.length / 4) * 3)
+  for (let from = 0, to = 0; from < data.length; from += 4) {
+    rgb[to++] = data[from]
+    rgb[to++] = data[from + 1]
+    rgb[to++] = data[from + 2]
+  }
+  const reader = new Blob([rgb]).stream().pipeThrough(new CompressionStream('deflate')).getReader()
+  let size = 0
+  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) size += chunk.value.length
+  return size
+}
+
+/**
  * Bytes pdf-lib can embed, with the longest side at most `edge` pixels.
  *
  * An image that already fits is not re-encoded: PNG and JPEG pass through
  * untouched, anything else (WebP) becomes a lossless PNG. A larger one is
  * drawn upright (the browser applies EXIF orientation) on white, the colour
- * of the page it lands on, and saved as JPEG — or as PNG when the source was
- * not a JPEG and PNG comes out no larger, as it does for screenshots.
+ * of the page it lands on, and saved as JPEG or, when the source was not a
+ * JPEG, as PNG if that takes less room in the PDF, as it does for flat
+ * screenshots. If the original takes less room than both it is kept: scaling
+ * a black-and-white scan greys its edges and can triple it.
  */
 export async function embeddable(bytes: Uint8Array, edge: number | null): Promise<Uint8Array> {
   const kind = imageKind(bytes)
@@ -88,15 +109,22 @@ export async function embeddable(bytes: Uint8Array, edge: number | null): Promis
       canvas = paint(bitmap, target, false)
       return await encode(canvas, 'image/png')
     }
+    let original = bytes.length
+    if (kind === 'png' && bitmap.width * bitmap.height <= MAX_CANVAS_AREA) {
+      canvas = paint(bitmap, bitmap, true)
+      original = await pngCost(canvas)
+      release(canvas)
+      canvas = null
+    }
     for (const size of shrinkSteps(bitmap, target)) {
       const next = paint(canvas ?? bitmap, size, true)
       if (canvas) release(canvas)
       canvas = next
     }
     const jpeg = await encode(canvas!, 'image/jpeg')
-    if (kind === 'jpeg') return jpeg
-    const png = await encode(canvas!, 'image/png')
-    return png.length <= jpeg.length ? png : jpeg
+    const png = kind === 'jpeg' ? Infinity : await pngCost(canvas!)
+    if (kind !== 'other' && original <= Math.min(jpeg.length, png)) return bytes
+    return png <= jpeg.length ? await encode(canvas!, 'image/png') : jpeg
   } finally {
     bitmap.close()
     if (canvas) release(canvas)

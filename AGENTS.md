@@ -397,8 +397,10 @@ the precache list built by `scripts/sw-manifest.ts`.
   a half-decrypted file.
   Image to PDF can shrink images first (`lib/shrink.ts`, on the main thread
   because it needs a canvas): anything longer than the chosen side is redrawn
-  upright on white in halving steps and saved as JPEG, or PNG when a non-JPEG
-  source comes out no larger that way; images that already fit go in byte for
+  upright on white in halving steps and saved as JPEG, or PNG for a non-JPEG
+  source, whichever takes less room *in the PDF* (pdf-lib re-deflates PNGs, so
+  the file size is no guide) — the original included, since scaling a
+  black-and-white scan can triple it. Images that already fit go in byte for
   byte. It takes 200 MB an image, so a photo need not be resized elsewhere.
   Fill & Sign (`tools/FillSign.tsx`, screen parts in `fillsign/`, pipeline
   `ops/form.ts` as the `read-form` and `fill-sign` jobs) fills AcroForms and
