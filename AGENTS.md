@@ -525,7 +525,14 @@ the precache list built by `scripts/sw-manifest.ts`.
   both axes for very large files. "Query with SQL" re-serialises every row
   (edits included, filters/sort ignored) as comma CSV and `sendTo('sqlite')`s
   it, with the header choice as RFC 4180's `header=present|absent` MIME
-  parameter.
+  parameter. The text, the parsed rows with their cell edits and the view
+  settings live in `session.ts`, a module-level store read with `useSession`
+  (memory only), so they are still there after a visit to another tool;
+  `parsedFrom` is what keeps the reopened tool from re-parsing the edits
+  away. Its beforeunload prompt is registered at module level and asks while
+  there are edits, whichever tool is showing; Clear resets the whole store.
+  Enter in the cell editor moves to the next row, found by row rather than
+  position because the edit may re-sort or filter out its own.
 - `tools/html-table/` — parses pasted HTML with `DOMParser` (inert: no scripts
   run, nothing touches the live document), expands colspan/rowspan into a
   grid, exports CSV, TSV, JSON or Markdown.
