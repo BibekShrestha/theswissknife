@@ -36,7 +36,8 @@ import {
   PDFString,
 } from 'pdf-lib'
 import { stringBytes } from './crypt/document'
-import { documentFromContext } from './parse'
+import { documentFromContext, OBJECTS_PER_STEP } from './parse'
+import { step } from './work'
 
 const N = (name: string) => PDFName.of(name)
 const latin1 = new TextDecoder('latin1')
@@ -192,7 +193,11 @@ export function forkDocument(doc: PDFDocument): PDFDocument {
   const source = doc.context
   const context = PDFContext.create()
   const same = (ref: PDFRef) => ref
-  for (const [ref, object] of source.enumerateIndirectObjects()) context.assign(ref, cloneObject(object, context, same))
+  let copied = 0
+  for (const [ref, object] of source.enumerateIndirectObjects()) {
+    if (++copied % OBJECTS_PER_STEP === 0) step()
+    context.assign(ref, cloneObject(object, context, same))
+  }
   context.largestObjectNumber = source.largestObjectNumber
   const t = source.trailerInfo
   const copy = (o: PDFObject | undefined) => (o === undefined ? undefined : cloneObject(o, context, same))

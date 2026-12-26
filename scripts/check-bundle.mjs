@@ -33,8 +33,9 @@ const required = [...registry.matchAll(/\bslug:\s*'((?:[^'\\]|\\.)*)'/g)].map((m
 // tool leaking into the eager graph, not to police registry lines, so it grows
 // with the tool count: a per-tool allowance above the real cost, on top of a
 // fixed shell allowance. Anything chunk-shaped still trips it — the smallest
-// tool chunk is ~2.3 KiB gzipped.
-const SHELL_KIB = 65.9
+// tool chunk is ~2.3 KiB gzipped. React is most of the allowance and grows on
+// its own: 19.3 alone added ~7 KiB, so a react bump may move it.
+const SHELL_KIB = 73.1
 const PER_TOOL_KIB = 0.08
 const BUDGET_KIB = SHELL_KIB + PER_TOOL_KIB * required.length
 const budget = BUDGET_KIB * 1024

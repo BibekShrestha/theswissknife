@@ -137,15 +137,15 @@ async function inspect(bytes: Uint8Array) {
       links.push(await Promise.all(annots.filter((a) => a.subtype === 'Link').map((a) => target(a.dest))))
     }
     const outline = await Promise.all(((await doc.getOutline()) ?? []).map(async (o) => [o.title, await target(o.dest)] as const))
-    const fields = await doc.getFieldObjects()
+    const fields = [...((await doc.getFieldObjects()) ?? [])] as [string, { page?: number }[]][]
     const { info, metadata } = (await doc.getMetadata()) as unknown as { info: Record<string, unknown>; metadata: { get(k: string): unknown } | null }
     const attachments = await doc.getAttachments()
     return {
       texts,
       links,
       outline,
-      fields: fields ? Object.keys(fields).sort() : [],
-      fieldWidgetPages: fields ? Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, (v as { page?: number }[]).map((w) => w.page ?? -1).filter((p) => p >= 0)])) : {},
+      fields: fields.map(([k]) => k).sort(),
+      fieldWidgetPages: Object.fromEntries(fields.map(([k, v]) => [k, v.map((w) => w.page ?? -1).filter((p) => p >= 0)])),
       labels: await doc.getPageLabels(),
       title: info.Title,
       author: info.Author,

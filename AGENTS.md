@@ -84,8 +84,8 @@ missing from any of them, including the README table.
   wired up.
 - **Tools must stay lazy.** Nothing outside `shell/` may be imported by
   `main.tsx`/landing. `npm run build` ends with `scripts/check-bundle.mjs`:
-  the entry chunk plus its static imports is ~67.5 KiB gz (react + shell +
-  registry) against a budget of 65.9 KiB + 0.08 KiB per tool, so registry
+  the entry chunk plus its static imports is ~75.2 KiB gz (react + shell +
+  registry) against a budget of 73.1 KiB + 0.08 KiB per tool, so registry
   lines alone never trip it. Adding a tool should move it by ~0.05 KiB (its
   registry line; taglines load lazily); a jump of kilobytes means the tool
   leaked into the eager graph.
@@ -367,6 +367,11 @@ the precache list built by `scripts/sw-manifest.ts`.
   optionally attachments/JavaScript, garbage-collects, then re-parses its
   output for the "found → remain" counts and byte-compares page content;
   JPEG EXIF inside images is listed, not removed.
+  `FileDropzone` takes 50 MB a file unless the screen passes `maxSize`; Split
+  takes 500 MB, since a file too big for the other tools is what it is for.
+  Parsing and page edits never let pdf-lib pause on `setTimeout` (`parsePdf`,
+  `savePdf`): a worker has nothing to repaint, and at 4 ms a pause a file with
+  a million objects would sit silent past the deadline.
   Page tools never ask for typed page numbers: `components/usePdfDocument.ts`
   opens the chosen file with pdf.js, `components/PageThumb.tsx` draws each
   page small when it nears the screen (one render at a time per document),
