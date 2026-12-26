@@ -201,7 +201,9 @@ export default function LandTool() {
                 onSelect={(selected) => setEarth((e) => (e ? { ...e, selected } : e))}
                 onSketch={(shape) => {
                   const plot = toPlot(shape.rings[0], state.lengthUnit)
-                  if (plot) setState((s) => ({ ...s, mode: 'plot', values: [], plot }))
+                  if (!plot) return
+                  if (state.plot.points.length) setReplaced((r) => [...r, { before: state.plot, after: plot }])
+                  setState((s) => ({ ...s, mode: 'plot', values: [], plot }))
                 }}
               />
             )}

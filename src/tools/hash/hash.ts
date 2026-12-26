@@ -149,6 +149,8 @@ export function compareDigest(expected: string, rows: DigestRow[]): CompareResul
     if (!asHex && !asBase64) continue
     // 32 hex digits are valid Base64 too, but nobody means that
     if (asHex) readings.push({ length: hexForm.replace(/\s/g, '').length, bytes: asHex.length, encoding: 'hex' })
+    // …nor a hex checksum that lost a digit
+    else if (/^[0-9a-f]+$/i.test(candidate)) readings.push({ length: candidate.length, bytes: -1, encoding: 'hex' })
     else if (asBase64) readings.push({ length: candidate.length, bytes: asBase64.length, encoding: 'base64' })
     for (const row of rows) {
       if (matches.some((m) => m.id === row.id)) continue

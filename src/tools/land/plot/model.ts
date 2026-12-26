@@ -69,7 +69,7 @@ export function undo(plot: Plot): Plot {
   }
 }
 
-/** A plot replaced whole, by Clear or "Start from". */
+/** A plot replaced whole, by Clear, "Start from" or an outline from Google Earth. */
 export interface Replaced {
   before: Plot
   after: Plot

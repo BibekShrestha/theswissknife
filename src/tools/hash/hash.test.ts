@@ -131,6 +131,8 @@ describe('compare', () => {
     expect(compareDigest('0d4a1185', rows)).toMatchObject({ usual: 'CRC-32', length: 8 })
     expect(compareDigest('ab'.repeat(28), rows)).toMatchObject({ usual: 'SHA-224' })
     expect(compareDigest('ab'.repeat(30), rows)).toMatchObject({ status: 'unsupported', usual: null, length: 60 })
+    // a digit lost in copying leaves valid Base64, but it is still hex
+    expect(compareDigest('ab'.repeat(31) + 'c', rows)).toMatchObject({ status: 'unsupported', usual: null, length: 63, encoding: 'hex' })
     // no digests needed to know the length is wrong
     expect(compareDigest(md5, [])).toEqual(unsupported)
     // a wrong checksum of a length computed here stays a mismatch
