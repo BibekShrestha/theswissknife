@@ -168,6 +168,14 @@ export default function RedactTool() {
 
   const { output, hidden } = useMemo(() => redactCounted(shown, ranges, options), [shown, ranges, options])
   const ready = scope === 'all' || (fresh && !timedOut)
+  // Text that comes out as it went in is never shown, or copied, as redacted.
+  const unchanged = shown !== '' && output === shown
+  const unchangedNote =
+    scope === 'picked' && picks.length === 0
+      ? 'Nothing is hidden yet.\n\nSelect text in the source and press Redact selection, or add a word or pattern above.'
+      : scope === 'picked' && hidden === 0
+        ? 'Nothing is hidden yet: none of your picks match this text.'
+        : 'Nothing is hidden: this text comes out exactly as you wrote it.'
   const counts = useMemo(() => measure(deferred), [deferred])
   const notes = useMemo(
     () => (deferred.trim() ? leaks(deferred, options, scope === 'picked') : []),
@@ -476,7 +484,7 @@ export default function RedactTool() {
               <span>
                 {scope === 'picked'
                   ? ready
-                    ? `${hidden.toLocaleString()} of ${(counts.masked + counts.spaces).toLocaleString()} chars hidden`
+                    ? `${(unchanged ? 0 : hidden).toLocaleString()} of ${(counts.masked + counts.spaces).toLocaleString()} chars hidden`
                     : timedOut
                       ? 'stopped'
                       : 'matching…'
@@ -484,20 +492,20 @@ export default function RedactTool() {
               </span>
               <button
                 onClick={() => copy(output, 'Redacted text')}
-                disabled={!output || !ready}
+                disabled={!output || !ready || unchanged}
                 aria-label="Copy redacted text"
-                title={ready ? 'Copy the redacted text' : 'Wait for the patterns to finish'}
+                title={!ready ? 'Wait for the patterns to finish' : unchanged ? 'Nothing is hidden yet, so there is nothing to copy' : 'Copy the redacted text'}
               >
                 <span className="material-symbols-outlined" aria-hidden>content_copy</span>
               </button>
             </header>
             <textarea
               className={`redact-output mono${ready ? '' : ' stale'}`}
-              value={output}
+              value={unchanged ? '' : output}
               readOnly
               spellCheck={false}
               aria-label="Redacted text"
-              placeholder="The blocks appear here as you type."
+              placeholder={unchanged ? unchangedNote : 'The blocks appear here as you type.'}
             />
             <footer className="redact-foot">
               {timedOut && (

@@ -274,7 +274,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   are refused), and applying a scheme keeps the hand-picked terms already in
   use (`keepLiterals`). Pattern matching runs in `lib/match.worker.ts` behind
   `lib/runner.ts` (the regex deadline pattern, copied): a pattern that hangs
-  is named, the output stays blank and Copy stays disabled.
+  is named, the output stays blank and Copy stays disabled. Text that comes
+  out unchanged (no picks, or none that match) is never shown as output: the
+  pane says nothing is hidden yet and Copy is disabled.
 - `tools/codec/` — Base64, URL, HTML-entity and UTF-8 hex encode/decode
   (`codec.ts`). HTML entities decode through a `<textarea>` in a detached
   document, so markup stays text and the browser's full entity table applies.
