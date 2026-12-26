@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { dxfToKml, kmlToDxf } from './convert'
 import KmlTool from './index'
+import { mutmProj } from './proj/crs'
 import type { ConvertReply, ConvertRequest } from './runner'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -111,6 +112,39 @@ it('starts from the zone of the data for a KML, and forgets it for the next DXF'
   expect(download()).toBeNull()
   await choose('utm')
   expect(zone().value).toBe('')
+})
+
+const UTM44 = 'CRS: +proj=utm +zone=44 +datum=WGS84 +units=m +no_defs'
+
+it('takes each DXF’s own comment, and waits when the next one has none', async () => {
+  await open('first.dxf', point(500000, 3000000, UTM44))
+  expect(host.textContent).toContain('UTM zone 44N')
+  await open('second.dxf', point(630391.974, 3066418.735, `CRS: ${mutmProj(84)}`))
+  expect(host.textContent).toContain('Lands at 27.71000, 85.32000')
+  await open('third.dxf', MUTM_DXF)
+  expect(mode()).toBe('none')
+  expect(download()).toBeNull()
+})
+
+it('points out a file that names another grid than the one picked', async () => {
+  await open('first.dxf', MUTM_DXF)
+  await choose('utm')
+  await typeZone('45')
+  await open('second.dxf', point(500000, 3000000, UTM44))
+  expect(host.textContent).toContain('UTM zone 45N (WGS84)')
+  expect(host.textContent).toContain('This file says it was drawn in')
+  await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Use the file’s grid')!.click())
+  await settle()
+  expect(host.textContent).toContain('UTM zone 44N')
+  expect(host.textContent).not.toContain('This file says')
+})
+
+it('keeps a picked meridian for the next KML', async () => {
+  await open('one.kml', KATHMANDU)
+  await choose('mutm')
+  await act(async () => meridian(87).click())
+  await open('two.kml', KATHMANDU)
+  expect(meridian(87).getAttribute('aria-pressed')).toBe('true')
 })
 
 it('trusts a CRS comment on opening, but not over a later choice', async () => {

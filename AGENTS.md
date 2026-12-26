@@ -722,8 +722,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   tools/nepal-coords) for 81/84/87° E, and `parseProj` names that string.
   `utm-auto` / `mutm-auto` take the zone from a KML's data; a DXF can't say
   where it is, so its zone or meridian starts empty and nothing is converted
-  until one is picked. A `CRS:` comment is applied only while no grid has
-  been chosen. DXF in (`dxf/read.ts`) walks the text with a cursor
+  until one is picked. A `CRS:` comment is applied only while the user has
+  picked no grid (one taken from the previous file's comment doesn't count);
+  otherwise a comment naming another grid is pointed out with a button. DXF in (`dxf/read.ts`) walks the text with a cursor
   (no line array): R12–2018, $DWGCODEPAGE before 2007, LAYER table
   (off/frozen skipped unless asked), BLOCKS with nested and MINSERT
   inserts (layer 0 and BYBLOCK inherited, depth and cycle bounded), OCS via

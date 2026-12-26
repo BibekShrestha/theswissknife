@@ -59,6 +59,11 @@ function crsString(direction: Direction, mode: CrsMode, zone: string | null, sou
   }
 }
 
+/** '' when the string can't be read. */
+function projLabel(proj: string) {
+  try { return parseProj(proj).label } catch { return '' }
+}
+
 const validZone = (text: string) => /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= 60
 
 function Preview({ summary }: { summary: Summary }) {
@@ -93,6 +98,8 @@ export default function KmlTool() {
   const [meridian, setMeridian] = useState<MutmMeridian | null>(null)
   const [dataAt, setDataAt] = useState<{ lon: number; lat: number } | null>(null)
   const [custom, setCustom] = useState('')
+  /** The PROJ string is the open file's own comment, not the user's pick, so it says nothing about the next file. */
+  const [crsFromFile, setCrsFromFile] = useState(false)
   const [units, setUnits] = useState('auto')
   const [dxfUnits, setDxfUnits] = useState<DxfUnit>('crs')
   const [altitude, setAltitude] = useState(false)
@@ -153,14 +160,19 @@ export default function KmlTool() {
   const result = current && 'result' in current ? current.result : null
   const summary = result?.ok ? result.summary : null
 
+  const applyFileCrs = (proj: string) => {
+    setMode('custom')
+    setCustom(proj)
+    setCrsFromFile(true)
+  }
+
   // A CRS comment this tool wrote is trusted outright; a degrees guess waits for a click.
+  const fileCrs = summary?.suggestion && summary.suggestion.proj !== LONLAT ? summary.suggestion.proj : ''
   useEffect(() => {
-    const suggestion = summary?.suggestion
-    if (mode === 'none' && summary?.needsCrs && suggestion && suggestion.proj !== LONLAT) {
-      setMode('custom')
-      setCustom(suggestion.proj)
-    }
-  }, [summary, mode])
+    if (mode === 'none' && summary?.needsCrs && fileCrs) applyFileCrs(fileCrs)
+  }, [summary, mode, fileCrs])
+  // With a grid already picked, a file that names another one is pointed out instead.
+  const otherCrs = fileCrs && crs && crs !== fileCrs ? projLabel(fileCrs) : ''
 
   useEffect(() => {
     if (summary?.center) setDataAt(summary.center)
@@ -174,17 +186,17 @@ export default function KmlTool() {
     setFile({ id: ++nextFileId, name, size: bytes.length, bytes, direction: kind })
     setOutcome(null)
     setDataAt(null)
-    // Drawings opened one after another keep the zone picked for them; after a
-    // KML, or for the next one, it starts over.
-    const keepZone = !file || (kind === 'dxf-to-kml' && file.direction === kind)
+    // Files of one kind opened one after another keep the zone picked for them.
+    const keepZone = !file || file.direction === kind
     if (!keepZone) resetZone()
     if (kind === 'dxf-to-kml') {
-      const unset = mode === 'utm' ? !(keepZone && zone) : mode === 'mutm' ? !(keepZone && meridian) : mode === 'custom' ? !custom.trim() : mode === 'auto' || mode === 'local'
+      const unset = crsFromFile || (mode === 'utm' ? !(keepZone && zone) : mode === 'mutm' ? !(keepZone && meridian) : mode === 'custom' ? !custom.trim() : mode === 'auto' || mode === 'local')
       if (unset) setMode('none')
       setUnits('auto')
     } else {
-      setMode((m) => (m === 'none' ? 'auto' : m))
+      setMode((m) => (m === 'none' || crsFromFile ? 'auto' : m))
     }
+    if (crsFromFile) { setCustom(''); setCrsFromFile(false) }
   }
 
   const openFile = async (picked: File | undefined) => {
@@ -268,7 +280,7 @@ export default function KmlTool() {
               </p>
               <label className="kml-field">
                 <span>Projection</span>
-                <select value={mode} onChange={(event) => setMode(event.target.value as CrsMode)} aria-label="Projection">
+                <select value={mode} onChange={(event) => { setMode(event.target.value as CrsMode); setCrsFromFile(false) }} aria-label="Projection">
                   {modes.map((m) => <option key={m.id} value={m.id} disabled={m.id === 'none'}>{m.label}</option>)}
                 </select>
               </label>
@@ -307,7 +319,7 @@ export default function KmlTool() {
               {mode === 'custom' && (
                 <label className="kml-field">
                   <span>PROJ string</span>
-                  <textarea value={custom} onChange={(event) => setCustom(event.target.value)} rows={3} spellCheck={false} aria-label="PROJ string" placeholder="+proj=tmerc +lat_0=0 +lon_0=84 +k=0.9999 +x_0=500000 +y_0=0 +ellps=evrst30 +towgs84=… +units=m" aria-invalid={Boolean(crsCheck.error)} />
+                  <textarea value={custom} onChange={(event) => { setCustom(event.target.value); setCrsFromFile(false) }} rows={3} spellCheck={false} aria-label="PROJ string" placeholder="+proj=tmerc +lat_0=0 +lon_0=84 +k=0.9999 +x_0=500000 +y_0=0 +ellps=evrst30 +towgs84=… +units=m" aria-invalid={Boolean(crsCheck.error)} />
                   <small>Supports longlat, utm, tmerc, lcc and merc with +towgs84 datum shifts. epsg.io lists the PROJ string for most EPSG codes (Export → PROJ.4).</small>
                 </label>
               )}
@@ -316,6 +328,12 @@ export default function KmlTool() {
                 <div className="kml-suggest">
                   <p>{summary.suggestion.reason}</p>
                   <button onClick={() => setMode('lonlat')}>Use longitude / latitude</button>
+                </div>
+              )}
+              {otherCrs && (
+                <div className="kml-suggest">
+                  <p>This file says it was drawn in {otherCrs}, not the grid chosen here.</p>
+                  <button onClick={() => applyFileCrs(fileCrs)}>Use the file’s grid</button>
                 </div>
               )}
               {(summary?.crs || crsCheck.label) && <p className="kml-crs"><span>Using</span> {summary?.crs?.label ?? crsCheck.label}</p>}
