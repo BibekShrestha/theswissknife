@@ -128,7 +128,9 @@ export default function SqliteTool() {
         // The runner reopens the original bytes on the next call; re-read what that database holds.
         setDirty(false)
         setUnsaved(false)
-        void refresh().catch((e) => setNotice(e instanceof Error ? e.message : String(e)))
+        void refresh().catch((e) => {
+          if (!(e instanceof RunnerClosedError)) setNotice(e instanceof Error ? e.message : String(e))
+        })
       }
     },
     [refresh, setUnsaved],
@@ -197,6 +199,11 @@ export default function SqliteTool() {
       const analysis = await runner.analyze({ source, options })
       patch({ analysis, error: null, loading: false })
     } catch (error) {
+      if (error instanceof RunnerClosedError) {
+        // Close stopped the worker, not this: a file still in the panel is read again by the next one.
+        if (getSession().draft?.items.some((item) => item.key === key && item.options === options)) void analyzeItem(key, source, options)
+        return
+      }
       patch({ error: error instanceof Error ? error.message : String(error), loading: false })
     }
   }, [])
@@ -275,6 +282,8 @@ export default function SqliteTool() {
       setUnsaved(true)
       const first = done[0]?.table
       if (first) {
+        // Before the table is picked: one the schema doesn't list counts as dropped.
+        setSchema(await runner.call('schema', {}))
         setTable(first)
         setSort(null)
         setOffset(0)
@@ -286,6 +295,7 @@ export default function SqliteTool() {
       showToast(`Imported ${done.length === 1 ? first : `${done.length} tables`} · ${rowsIn.toLocaleString()} row${rowsIn === 1 ? '' : 's'}`)
       await refresh()
     } catch (error) {
+      if (error instanceof RunnerClosedError) return
       const message = error instanceof Error ? error.message : String(error)
       setDraft((prev) => prev && { ...prev, outcome: message })
       if (error instanceof SqliteTimeoutError) report(error)

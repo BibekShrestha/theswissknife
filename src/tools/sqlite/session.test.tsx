@@ -216,6 +216,24 @@ describe('a file handed over while a database is open', () => {
     await click('Import table')
     expect(confirmSpy).not.toHaveBeenCalled()
     expect(Array.from(host.querySelectorAll('.sqlite-schema-name')).map((el) => el.textContent).sort()).toEqual(['cities', 'people'])
+    // and what was imported is what Browse shows
+    expect(host.textContent).not.toContain('Pick a table')
+    expect(host.textContent).toContain('Pokhara')
+  })
+
+  it('reads a waiting file again when Close stops the worker under it', async () => {
+    await openEdited()
+    await leave()
+    sendTo('sqlite', { name: 'cities.csv', text: 'city\r\nPokhara\r\n', type: 'text/csv; header=present' })
+    let finish!: () => void
+    gate = new Promise((resolve) => (finish = resolve))
+    await mount()
+    await click('Close database')
+    gate = null
+    finish()
+    await settle()
+    expect(host.textContent).not.toContain('runner was closed')
+    expect(button('Import table')?.disabled).toBe(false)
   })
 
   it('asks before a new database replaces unsaved edits', async () => {
