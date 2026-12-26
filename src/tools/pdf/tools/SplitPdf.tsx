@@ -17,7 +17,7 @@ type SplitMode = 'parts' | 'extract'
 
 /**
  * Splitting is what a file too big for the other tools needs, so it takes ten
- * times their limit. The worker copies streams without decoding them, but the
+ * times their limit. The worker copies page content without decoding it, but the
  * file, its parts and the ZIP are in memory together, so there is still one.
  */
 const MAX_SPLIT_BYTES = 500 * 1024 * 1024
