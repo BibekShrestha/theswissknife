@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
   addCorner, addDiagonal, adjacent, close, EMPTY_PLOT, label, moveCorner, removeDiagonal, setAngle, setDiagonal, setSide,
-  SKETCH_H, SKETCH_W, sideCount, sideName, template, undo, type Plot,
+  SKETCH_H, SKETCH_W, sideCount, sideName, template, undoStep, type Plot, type Replaced,
 } from './model'
 import type { LengthUnit, Solved, Unsolved } from './solve'
 
@@ -9,7 +9,9 @@ interface Props {
   plot: Plot
   unit: LengthUnit
   result: Solved | Unsolved
-  onChange: (plot: Plot) => void
+  /** Plots that Clear and "Start from" replaced, for Undo. */
+  replaced: Replaced[]
+  onChange: (plot: Plot, replaced?: Replaced[]) => void
   onUnit: (unit: LengthUnit) => void
 }
 
@@ -49,7 +51,7 @@ function MeasuredShape({ coords, sketch }: { coords: [number, number][]; sketch:
   )
 }
 
-export function PlotEditor({ plot, unit, result, onChange, onUnit }: Props) {
+export function PlotEditor({ plot, unit, result, replaced, onChange, onUnit }: Props) {
   const svgRef = useRef<SVGSVGElement>(null)
   const drag = useRef<number | null>(null)
   const [tool, setTool] = useState<Tool>('corner')
@@ -66,6 +68,18 @@ export function PlotEditor({ plot, unit, result, onChange, onUnit }: Props) {
     if (!svg || !m) return [0, 0]
     const pt = new DOMPoint(event.clientX, event.clientY).matrixTransform(m.inverse())
     return [pt.x, pt.y]
+  }
+
+  const replace = (next: Plot) => {
+    onChange(next, [...replaced, { before: plot, after: next }])
+    setTool('corner')
+    setFrom(null)
+  }
+
+  const onUndo = () => {
+    const next = undoStep(plot, replaced)
+    onChange(next.plot, next.replaced)
+    setFrom(null)
   }
 
   const focusField = (id: string) => {
@@ -133,11 +147,11 @@ export function PlotEditor({ plot, unit, result, onChange, onUnit }: Props) {
           <button className={tool === 'corner' ? 'on' : ''} aria-pressed={tool === 'corner'} onClick={() => { setTool('corner'); setFrom(null) }}>Corners</button>
           <button className={tool === 'diagonal' ? 'on' : ''} aria-pressed={tool === 'diagonal'} disabled={!plot.closed} onClick={() => setTool('diagonal')}>Diagonal</button>
         </div>
-        <button onClick={() => { onChange(undo(plot)); setFrom(null) }} disabled={!n}>Undo</button>
-        <button onClick={() => { onChange(EMPTY_PLOT); setTool('corner'); setFrom(null) }} disabled={!n}>Clear</button>
+        <button onClick={onUndo} disabled={!n && !replaced.some((r) => r.before.points.length)}>Undo</button>
+        <button onClick={() => replace(EMPTY_PLOT)} disabled={!n}>Clear</button>
         <label className="land-plot-start">
           <span>Start from</span>
-          <select value="" onChange={(event) => { if (event.target.value) { onChange(template(Number(event.target.value))); setTool('corner'); setFrom(null) } }} aria-label="Start from a shape">
+          <select value="" onChange={(event) => { if (event.target.value) replace(template(Number(event.target.value))) }} aria-label="Start from a shape">
             <option value="">…</option>
             <option value="3">Triangle</option>
             <option value="4">Rectangle (square corners)</option>

@@ -3,7 +3,7 @@ import { ToolHeader } from '../../shell/ToolHeader'
 import { Toast } from '../../shell/Toast'
 import { useCopy } from '../../shell/useCopy'
 import { useToast } from '../../shell/useToast'
-import { today } from './calendar'
+import { dayToAd, dayToBs, LAST_DAY, longAd, longBs, today } from './calendar'
 import { Converter } from './Converter'
 import { DateMath } from './DateMath'
 import { readFragment, writeFragment, type State, type Tab } from './share'
@@ -26,6 +26,7 @@ export default function NepaliDateTool() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
+  const now = today()
   const fragment = writeFragment(state)
   useEffect(() => {
     if (window.location.hash !== fragment) window.history.replaceState(window.history.state, '', fragment)
@@ -50,6 +51,12 @@ export default function NepaliDateTool() {
       </ToolHeader>
 
       <main id="main-content" className="ndate-main">
+        {now > LAST_DAY && (
+          <p className="ndate-note">
+            Today, {longAd(dayToAd(now))}, is after {longAd(dayToAd(LAST_DAY))} ({longBs(dayToBs(LAST_DAY)!)}), the last day this calendar
+            covers. The tool starts on that day instead of today.
+          </p>
+        )}
         <div role="tabpanel" aria-label={TABS.find((t) => t.id === state.tab)!.label}>
           {state.tab === 'convert'
             ? <Converter value={state.date} onChange={(date) => set({ date })} copy={copy} />

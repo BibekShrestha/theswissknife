@@ -117,6 +117,29 @@ describe('compare', () => {
     expect(compareDigest('ab:c:de', rows)).toEqual({ status: 'invalid' })
   })
 
+  it('says when a checksum is as long as no digest here, and what it usually is', async () => {
+    const rows = await digestAll(utf8('hello world'))
+    const md5 = '5eb63bbbe01eeed093cb22bb8f5acdc3'
+    const unsupported = { status: 'unsupported', length: 32, encoding: 'hex', usual: 'MD5' }
+    expect(compareDigest(md5, rows)).toEqual(unsupported)
+    expect(compareDigest(md5.toUpperCase().match(/../g)!.join(':'), rows)).toEqual(unsupported)
+    // these also read as Base64 once their spaces go; the second as 32 bytes of it
+    expect(compareDigest(`${md5}  README`, rows)).toEqual(unsupported)
+    expect(compareDigest(`${md5}  releasefile`, rows)).toEqual(unsupported)
+    expect(compareDigest(`MD5 (release.tar.gz) = ${md5}`, rows)).toEqual(unsupported)
+    expect(compareDigest('XrY7u+Ae7tCTyyK7j1rNww==', rows)).toEqual({ status: 'unsupported', length: 24, encoding: 'base64', usual: 'MD5' })
+    expect(compareDigest('0d4a1185', rows)).toMatchObject({ usual: 'CRC-32', length: 8 })
+    expect(compareDigest('ab'.repeat(28), rows)).toMatchObject({ usual: 'SHA-224' })
+    expect(compareDigest('ab'.repeat(30), rows)).toMatchObject({ status: 'unsupported', usual: null, length: 60 })
+    // a digit lost in copying leaves valid Base64, but it is still hex
+    expect(compareDigest('ab'.repeat(31) + 'c', rows)).toMatchObject({ status: 'unsupported', usual: null, length: 63, encoding: 'hex' })
+    // no digests needed to know the length is wrong
+    expect(compareDigest(md5, [])).toEqual(unsupported)
+    // a wrong checksum of a length computed here stays a mismatch
+    for (const bytes of [20, 32, 48, 64]) expect(compareDigest('ab'.repeat(bytes), rows)).toEqual({ status: 'none' })
+    expect(compareDigest(`${'ab'.repeat(16)} ${'cd'.repeat(16)}`, rows)).toEqual({ status: 'none' })
+  })
+
   it('reports none, invalid and empty', async () => {
     const rows = await digestAll(utf8('abc'))
     expect(compareDigest(sha256abc.replace('b', 'c'), rows)).toEqual({ status: 'none' })

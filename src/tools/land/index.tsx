@@ -8,6 +8,7 @@ import { ellipsoidArea } from './earth/geodesy'
 import { readShapes } from './earth/kml'
 import { kmlFromFile } from './earth/load'
 import { toPlot } from './earth/sketch'
+import type { Replaced } from './plot/model'
 import { PlotEditor } from './plot/PlotEditor'
 import { solvePlot, type Solved, type Unsolved } from './plot/solve'
 import { readFragment, SIZE, START_PLOT, writeFragment, type Mode, type State } from './share'
@@ -23,6 +24,8 @@ const MODES: { id: Mode; label: string }[] = [
 ]
 
 const FOOT = UNIT.ft2.m2
+/** Shown as placeholders in an empty form, and filled in by "Try …". */
+const EXAMPLE: Partial<Record<Mode, string[]>> = { hill: ['0', '4', '2', '1'], terai: ['1', '5', '10.5'], unit: ['500'] }
 const NEPALI_UNITS = new Set<UnitId>([...SYSTEMS.hill.parts, ...SYSTEMS.terai.parts])
 
 /**
@@ -79,11 +82,12 @@ function CompoundCard({ system, area, onCopy }: { system: SystemId; area: Q; onC
 
 export default function LandTool() {
   const [state, setState] = useState<State>(() => readFragment(window.location.hash))
+  const [replaced, setReplaced] = useState<Replaced[]>([])
   const { toast, showToast } = useToast()
   const copy = useCopy(showToast)
 
   useEffect(() => {
-    const onHash = () => { if (window.location.hash.startsWith('#m=')) setState(readFragment(window.location.hash)) }
+    const onHash = () => { if (window.location.hash.startsWith('#m=')) { setState(readFragment(window.location.hash)); setReplaced([]) } }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -116,12 +120,16 @@ export default function LandTool() {
     }
   }
 
+  const empty = area !== null && area.n === 0n
+  const example = EXAMPLE[state.mode] ?? []
+  const untouched = state.values.every((v) => !v.trim())
+
   const setMode = (mode: Mode) => {
     if (mode === state.mode) return
     // Carry the current area into the new mode where it has an obvious form.
     let values = Array<string>(SIZE[mode]).fill('')
-    if (area && (mode === 'hill' || mode === 'terai')) values = toCompound(area, mode, 4).parts
-    else if (area && mode === 'unit') values = [formatQ(div(area, UNIT[state.unit].m2), UNIT[state.unit].digits, false)]
+    if (area && !empty && (mode === 'hill' || mode === 'terai')) values = toCompound(area, mode, 4).parts
+    else if (area && !empty && mode === 'unit') values = [formatQ(div(area, UNIT[state.unit].m2), UNIT[state.unit].digits, false)]
     const plot = mode === 'plot' && !state.plot.points.length ? START_PLOT : state.plot
     setState({ ...state, mode, values, plot })
   }
@@ -154,8 +162,6 @@ export default function LandTool() {
     }
   })()
 
-  const empty = area !== null && area.n === 0n
-
   return (
     <div className="land-app">
       <ToolHeader
@@ -180,7 +186,8 @@ export default function LandTool() {
                 plot={state.plot}
                 unit={state.lengthUnit}
                 result={solved}
-                onChange={(plot) => setState((s) => ({ ...s, plot }))}
+                replaced={replaced}
+                onChange={(plot, next) => { setState((s) => ({ ...s, plot })); if (next) setReplaced(next) }}
                 onUnit={(lengthUnit) => setState((s) => ({ ...s, lengthUnit }))}
               />
             )}
@@ -194,7 +201,9 @@ export default function LandTool() {
                 onSelect={(selected) => setEarth((e) => (e ? { ...e, selected } : e))}
                 onSketch={(shape) => {
                   const plot = toPlot(shape.rings[0], state.lengthUnit)
-                  if (plot) setState((s) => ({ ...s, mode: 'plot', values: [], plot }))
+                  if (!plot) return
+                  if (state.plot.points.length) setReplaced((r) => [...r, { before: state.plot, after: plot }])
+                  setState((s) => ({ ...s, mode: 'plot', values: [], plot }))
                 }}
               />
             )}
@@ -208,7 +217,7 @@ export default function LandTool() {
                     autoComplete="off"
                     spellCheck={false}
                     value={state.values[i] ?? ''}
-                    placeholder="0"
+                    placeholder={untouched ? `e.g. ${example[i]}` : '0'}
                     aria-invalid={bad[i]}
                     onPaste={pasteCompound}
                     onChange={(event) => setValue(i, event.target.value)}
@@ -223,6 +232,9 @@ export default function LandTool() {
                   </select>
                 </label>
               )}
+              <button className="land-fill" onClick={() => setState({ ...state, values: untouched ? example : state.values.map(() => '') })}>
+                {untouched ? `Try ${example.join('-')}` : 'Clear'}
+              </button>
             </div>}
 
             {state.mode === 'plot' || state.mode === 'earth' ? null : bad.some(Boolean)

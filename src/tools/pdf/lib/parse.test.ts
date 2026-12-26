@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { PDFDict, PDFDocument, PDFName, PDFRef } from 'pdf-lib'
 import { appendClassicUpdate, fixture, makePdf, pageTexts } from '../test/helpers'
 import { latin1 } from '../test/node'
 import { loadPdf } from './load'
-import { liveObjectStreams } from './parse'
+import { documentFromContext, liveObjectStreams, OBJECTS_PER_STEP, parsePdf, savePdf } from './parse'
+import { forkDocument } from './structure'
+import { Work, withWork } from './work'
 import { compressPdf } from '../ops/edit'
 import { rotatePdf } from '../ops/organize'
 
@@ -68,5 +70,33 @@ describe('object streams below a classic-table incremental update (follows /Prev
     expect(streams.length).toBeGreaterThan(0)
     expect([...live].sort()).toEqual(streams.sort())
     expect(await liveObjectStreams(await incrementalOnObjectStreams(false))).toEqual(live)
+  })
+})
+
+describe('files with very many objects', () => {
+  it('parse, fork and save report steps and never pause on a timer', async () => {
+    const doc = await PDFDocument.create({ updateMetadata: false })
+    doc.addPage()
+    for (let i = 0; i < 3 * OBJECTS_PER_STEP; i++) doc.context.register(doc.context.obj({ I: i }))
+    const plain = await doc.save({ useObjectStreams: false })
+    const packed = await doc.save()
+    const timer = vi.spyOn(globalThis, 'setTimeout')
+    const steps = async <T>(run: () => Promise<T>): Promise<[number, T]> => {
+      let n = 0
+      const out = await withWork(new Work({ onStep: () => n++ }), run)
+      return [n, out]
+    }
+    try {
+      for (const bytes of [plain, packed]) {
+        const [parsing, context] = await steps(async () => parsePdf(bytes, { unpackObjectStreams: true }))
+        const [forking, fork] = await steps(async () => forkDocument(documentFromContext(context, false)))
+        const [saving, saved] = await steps(() => savePdf(fork))
+        expect([parsing, forking, saving].every((n) => n >= 3), `${parsing} ${forking} ${saving}`).toBe(true)
+        expect(saved).toEqual(await fork.save({ objectsPerTick: Infinity }))
+      }
+      expect(timer).not.toHaveBeenCalled()
+    } finally {
+      timer.mockRestore()
+    }
   })
 })

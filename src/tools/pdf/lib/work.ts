@@ -49,8 +49,8 @@ export class Work {
     this.options.onInflate?.(bytes, this.inflated)
     if (this.inflated > this.maxInflatedBytes) {
       this.exceeded = new PdfBombError(
-        `This PDF expands to more than ${mib(this.maxInflatedBytes)} of internal data when decompressed — far more than any real document needs. ` +
-          'It looks built to exhaust memory (a decompression bomb), so it was not processed.',
+        `This PDF expands to more than ${mib(this.maxInflatedBytes)} of internal data when decompressed, more than can safely be held in memory. ` +
+          'Real documents rarely come near that, so it may be built to exhaust memory (a decompression bomb); it was not processed.',
       )
       throw this.exceeded
     }

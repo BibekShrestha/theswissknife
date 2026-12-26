@@ -103,6 +103,32 @@ describe('redact tool', () => {
     expect(host.textContent).toContain('8 of 18 chars hidden')
   })
 
+  it('never shows or copies unchanged text as redacted', async () => {
+    const pane = () => $<HTMLTextAreaElement>('textarea[aria-label="Redacted text"]')
+    await setup('user maya token abc123')
+    expect(output()).toBe('')
+    expect(pane().placeholder).toContain('Nothing is hidden yet')
+    expect(button('Copy redacted text').disabled).toBe(true)
+
+    // a pick that matches nothing hides nothing either
+    await pickTerm('nobody')
+    expect(output()).toBe('')
+    expect(pane().placeholder).toContain('none of your picks match')
+    expect(button('Copy redacted text').disabled).toBe(true)
+
+    await pickTerm('maya')
+    expect(output()).toBe('user ████ token abc123')
+    expect(button('Copy redacted text').disabled).toBe(false)
+  })
+
+  it('treats masking a character with itself as nothing hidden', async () => {
+    await setup('a █ b')
+    await pickTerm('█')
+    expect(output()).toBe('')
+    expect(host.textContent).toContain('0 of 5 chars hidden')
+    expect(button('Copy redacted text').disabled).toBe(true)
+  })
+
   it('stops a pattern that backtracks forever and says which one (RDX-2)', async () => {
     vi.useFakeTimers()
     await setup('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!')

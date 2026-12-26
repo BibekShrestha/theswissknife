@@ -213,6 +213,17 @@ the precache list built by `scripts/sw-manifest.ts`.
   editor with input-aware autocomplete, state shared as `#z=` (gzipped) in the
   URL fragment. Engine quirks are in README.md's "jq engine notes" (argv ~1 MB
   crash guard, `$ARGS` emulation, `--args` unusable in-wasm).
+  `useSession.ts` owns filter/input/options: loaded from localStorage on
+  mount, saved after 500 ms and flushed on unmount and `pagehide`. When an
+  example, Clear, a file or a link replaces the user's own work
+  (`holdsWork` — not an untouched example), the old session is kept in memory
+  (module-level, so it survives a visit to another tool) for "Restore my
+  input". A link is not saved until it is edited; then the saved session moves
+  to the list in `jqplay.set-aside.v1`, still restorable after a reload, and
+  the fragment is dropped from the address bar so a reload shows the edits.
+  Restoring swaps: the work it replaces joins that list. A
+  session too large for storage is saved without its input, and the pane says
+  so.
 - `tools/jwt/` — JWT decode/verify/sign via WebCrypto (HS/RS/PS/ES/EdDSA).
 - `tools/ssl/` — `x509.ts` is a hand-written DER/X.509 parser (strict DER
   lengths, duplicate extensions and impossible dates rejected); chain
@@ -277,7 +288,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   are refused), and applying a scheme keeps the hand-picked terms already in
   use (`keepLiterals`). Pattern matching runs in `lib/match.worker.ts` behind
   `lib/runner.ts` (the regex deadline pattern, copied): a pattern that hangs
-  is named, the output stays blank and Copy stays disabled.
+  is named, the output stays blank and Copy stays disabled. Text that comes
+  out unchanged (no picks, or none that match) is never shown as output: the
+  pane says nothing is hidden yet and Copy is disabled.
 - `tools/codec/` — Base64, URL, HTML-entity and UTF-8 hex encode/decode
   (`codec.ts`). HTML entities decode through a `<textarea>` in a detached
   document, so markup stays text and the browser's full entity table applies.
@@ -370,6 +383,11 @@ the precache list built by `scripts/sw-manifest.ts`.
   optionally attachments/JavaScript, garbage-collects, then re-parses its
   output for the "found → remain" counts and byte-compares page content;
   JPEG EXIF inside images is listed, not removed.
+  `FileDropzone` takes 50 MB a file unless the screen passes `maxSize`; Split
+  takes 500 MB, since a file too big for the other tools is what it is for.
+  Parsing and page edits never let pdf-lib pause on `setTimeout` (`parsePdf`,
+  `savePdf`): a worker has nothing to repaint, and at 4 ms a pause a file with
+  a million objects would sit silent past the deadline.
   Page tools never ask for typed page numbers: `components/usePdfDocument.ts`
   opens the chosen file with pdf.js, `components/PageThumb.tsx` draws each
   page small when it nears the screen (one render at a time per document),
@@ -398,6 +416,13 @@ the precache list built by `scripts/sw-manifest.ts`.
   security handler (reads R2–R6: RC4, AES-128, AES-256; Protect writes R6
   AES-256), and every other tool refuses encrypted input rather than writing
   a half-decrypted file.
+  Image to PDF can shrink images first (`lib/shrink.ts`, on the main thread
+  because it needs a canvas): anything longer than the chosen side is redrawn
+  upright on white in halving steps and saved as JPEG, or PNG for a non-JPEG
+  source, whichever takes less room *in the PDF* (pdf-lib re-deflates PNGs, so
+  the file size is no guide) — the original included, since scaling a
+  black-and-white scan can triple it. Images that already fit go in byte for
+  byte. It takes 200 MB an image, so a photo need not be resized elsewhere.
   Fill & Sign (`tools/FillSign.tsx`, screen parts in `fillsign/`, pipeline
   `ops/form.ts` as the `read-form` and `fill-sign` jobs) fills AcroForms and
   stamps pages. Fields (text with multiline/maxLength/comb, checkbox, radio,
@@ -530,7 +555,14 @@ the precache list built by `scripts/sw-manifest.ts`.
   both axes for very large files. "Query with SQL" re-serialises every row
   (edits included, filters/sort ignored) as comma CSV and `sendTo('sqlite')`s
   it, with the header choice as RFC 4180's `header=present|absent` MIME
-  parameter.
+  parameter. The text, the parsed rows with their cell edits and the view
+  settings live in `session.ts`, a module-level store read with `useSession`
+  (memory only), so they are still there after a visit to another tool;
+  `parsedFrom` is what keeps the reopened tool from re-parsing the edits
+  away. Its beforeunload prompt is registered at module level and asks while
+  there are edits, whichever tool is showing; Clear resets the whole store.
+  Enter in the cell editor moves to the next row, found by row rather than
+  position because the edit may re-sort or filter out its own.
 - `tools/html-table/` — parses pasted HTML with `DOMParser` (inert: no scripts
   run, nothing touches the live document), expands colspan/rowspan into a
   grid, exports CSV, TSV, JSON or Markdown.
@@ -557,13 +589,25 @@ the precache list built by `scripts/sw-manifest.ts`.
   error rolls the batch back. Imports are exempt from `QUERY_TIMEOUT_MS`:
   the runner restarts their deadline on every progress report
   (`IMPORT_STALL_MS`). `/sqlite` takes a `takeHandoff('sqlite')` payload on
-  mount and offers it as an import into a new in-memory database.
+  mount and offers it as an import into the open database, or a new in-memory
+  one when none is open. `session.ts` holds the runner (its worker, the open
+  database) and all state about it at module level, read with `useSession`, so
+  leaving the tool closes nothing: unsaved edits, a running query and a
+  running import carry on, and the beforeunload prompt stays armed from any
+  tool. Write such state through the store, never `useState` — the component
+  may be gone when a request resolves. Close disposes the runner (requests
+  then reject with `RunnerClosedError`, which is not shown); leaving with
+  nothing open stops an idle worker (`releaseIfIdle`). Browse exports cover
+  the page on screen only, and the label and toast say so.
 - `tools/hash/` — SHA-1/256/384/512 digests and HMACs via WebCrypto only
-  (no MD5: `crypto.subtle` lacks it, so don't advertise it). Files are read
+  (no MD5: `crypto.subtle` lacks it, so don't advertise it — Compare names it
+  only to say it can't be checked). Files are read
   whole with `File.arrayBuffer` — no streaming. Compare (`compareDigest`)
   ignores whitespace, matches hex case-insensitively (also `AB:CD:…`
   fingerprints and a `0x` prefix) and accepts Base64 or Base64URL, padded or
-  not. Results are tied to the input they came from, so a stale digest or
+  not. A checksum as long as no digest here (32 hex digits = MD5) is
+  `unsupported`, a warning; red "no match" is only for lengths the tool
+  computes. Results are tied to the input they came from, so a stale digest or
   match is never shown while new input hashes.
 - `tools/uuid/` — UUID/ULID generator and inspector, hand-written (no
   libraries). `uuid.ts` parses every common UUID spelling, reads RFC 9562
@@ -718,7 +762,15 @@ the precache list built by `scripts/sw-manifest.ts`.
   CAD then measures ground distances (UTM's k0 = 0.9996 and growth away
   from the meridian make a UTM drawing's areas ~0.05–0.1% off, which users
   notice against Google Earth or /land). `areaScale` reports any projected
-  grid's area factor at the data by central differences against M and N. DXF in (`dxf/read.ts`) walks the text with a cursor
+  grid's area factor at the data by central differences against M and N.
+  Nepal's MUTM is not in EPSG, so `mutmProj` builds its PROJ string (Everest
+  1830, k = 0.9999, EPSG:6208 as `+towgs84`; parameters copied from
+  tools/nepal-coords) for 81/84/87° E, and `parseProj` names that string.
+  `utm-auto` / `mutm-auto` take the zone from a KML's data; a DXF can't say
+  where it is, so its zone or meridian starts empty and nothing is converted
+  until one is picked. A `CRS:` comment is applied only while the user has
+  picked no grid (one taken from the previous file's comment doesn't count);
+  otherwise a comment naming another grid is pointed out with a button. DXF in (`dxf/read.ts`) walks the text with a cursor
   (no line array): R12–2018, $DWGCODEPAGE before 2007, LAYER table
   (off/frozen skipped unless asked), BLOCKS with nested and MINSERT
   inserts (layer 0 and BYBLOCK inherited, depth and cycle bounded), OCS via
@@ -741,7 +793,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   carry upward (never "4 dam"); `parseCompound` reads land-record notation
   (`0-4-2-1`, `/` or spaces, short forms fill from the left, Devanagari
   digits). Add a unit only with a definition that has a single settled
-  value — regional variants are why the tool is scoped to Nepal. "Sketch a
+  value — regional variants are why the tool is scoped to Nepal. The form
+  starts empty (blank = 0); the example is a placeholder until something is
+  typed, never a value. "Sketch a
   plot" (`plot/`): the SVG sketch (`PlotEditor.tsx`, aria-hidden — every
   measurement is also a labelled field) gives only corner order and
   handedness; lengths come from the fields. Sides alone don't fix a shape,
@@ -750,7 +804,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   two-circle intersection on the sketch's side, takes the shoelace area
   (concave plots work), reports what is missing, and checks every
   measurement against the result (`TOLERANCE`, 0.2°) and the outline for
-  self-crossing. Its area is a double, kept to 1e-8 m². "From Google
+  self-crossing. Its area is a double, kept to 1e-8 m². Clear and "Start
+  from" keep the plot they replace so Undo can bring it back (`undoStep`;
+  memory only). "From Google
   Earth" (`earth/`): `xml.ts` is a copy of tools/kml's reader; `kml.ts`
   keeps closed shapes (Polygon with holes, closed LineString, LinearRing)
   and names open paths as skipped; `load.ts` takes KML or KMZ (jszip, lazy;
@@ -790,6 +846,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   after the coordinates go to the CSV untouched; 'auto' order takes the
   larger number as northing/longitude (true across Nepal); bad lines get a
   line number and a reason that clips any quoted text; at most `MAX_LINES`.
+  `detectInput` tells which kind a list holds; when that is not what the
+  toggle says the UI offers the switch, never makes it. Points outside Nepal
+  are counted apart from the converted ones.
   Fragment: the single point only, `#i=grid|geo&z=…&e=…&n=…` or
   `&lat=…&lon=…`, then `&s=<shift>` (`share.ts`); batch text never enters
   the URL.
@@ -810,7 +869,14 @@ the precache list built by `scripts/sw-manifest.ts`.
   reads year-first numbers and month names in any order (English spellings
   and Devanagari, Nepali digits) and refuses day-first numbers as
   ambiguous. Fiscal year = 1 Shrawan to end of Asar. Saturdays are counted
-  and marked; public holidays are not known. Fragment: `#d=<BS>` or
+  and marked; public holidays are not known. `DateField.tsx` keeps the text
+  of both boxes apart from the date: a date input reports every step of a
+  typed year (`0001-06-24` … `1995-06-24`), so a date is taken only when the
+  table covers it and the range error waits for a four-digit year or blur.
+  Until then `onValid(false)` makes the parent dim the older results, say
+  which date they are for and disable their copy buttons. When today is past
+  the table a note at the top says so (the tool opens on the last covered
+  day). Fragment: `#d=<BS>` or
   `#t=math&a=&b=&s=&o=&n=&u=` (`share.ts`). Classes use `ndate-`.
 - `tools/driving-test/` — Nepal's written driving license exam (Category B and
   A & K). The questions are content, not code: `data/category-<id>.json` (one

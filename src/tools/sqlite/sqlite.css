@@ -218,7 +218,7 @@ button.sqlite-schema-name:hover { color: var(--accent); }
 
 .sqlite-pager { align-items: center; display: flex; flex-wrap: wrap; gap: 6px; }
 .sqlite-pager > button { min-width: 32px; justify-content: center; padding: 0 4px; }
-.sqlite-export { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.sqlite-export { align-items: center; display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
 .sqlite-export button { font-size: 11.5px; min-height: 26px; padding: 0 8px; }
 .sqlite-export .material-symbols-outlined { font-size: 15px; }
 

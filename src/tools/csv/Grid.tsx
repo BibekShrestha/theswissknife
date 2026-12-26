@@ -340,6 +340,34 @@ export function Grid(props: GridProps) {
     [editable, order, rows],
   )
 
+  /** Set by Enter: the item to land on once the edit is in. */
+  const landOn = useRef<number | null>(null)
+  const refocus = useRef(false)
+
+  // The editor held the focus and is gone now; without this the arrow keys
+  // would go nowhere. A layout effect rather than the key handler, because
+  // focusing the grid while the editor is still there blurs it — a second commit.
+  useLayoutEffect(() => {
+    if (editing || !refocus.current) return
+    refocus.current = false
+    scroller.current?.focus({ preventScroll: true })
+    const item = landOn.current
+    landOn.current = null
+    if (item === null || !cursor || order.length === 0) return
+    // Found by row, not by position: the edit may have re-sorted its row or
+    // filtered it out, and the next one down must not be skipped.
+    const index = order.indexOf(item)
+    const next = { ...cursor, index: index === -1 ? Math.min(cursor.index, order.length - 1) : index }
+    onCursor(next)
+    scrollCursorIntoView(next)
+  }, [editing, cursor, order, onCursor, scrollCursorIntoView])
+
+  // Back from another tool with a cell still selected: show it.
+  useLayoutEffect(() => {
+    if (cursor) scrollCursorIntoView(cursor)
+    // Only on mount.
+  }, [])
+
   // A cursor left pointing past the end after a filter would navigate from a
   // row that is no longer on screen.
   useEffect(() => {
@@ -549,9 +577,12 @@ export function Grid(props: GridProps) {
                           onKeyDown={(event) => {
                             if (event.key === 'Enter') {
                               event.preventDefault()
+                              refocus.current = true
+                              landOn.current = order[index + 1] ?? rowIndex
                               commit()
                             } else if (event.key === 'Escape') {
                               event.preventDefault()
+                              refocus.current = true
                               setEditing(null)
                             }
                             event.stopPropagation()

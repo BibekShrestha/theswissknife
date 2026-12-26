@@ -78,6 +78,8 @@
 .land-field > span { color: var(--muted); font: var(--label); letter-spacing: var(--label-track); text-transform: uppercase; }
 .land-field > span [lang='ne'] { font: var(--fs-xs) var(--font-ui); letter-spacing: 0; text-transform: none; }
 .land-field input { font: 600 var(--fs-lg) var(--font-mono); min-width: 0; width: 100%; }
+.land-field input::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
+.land-fill { grid-column: 1 / -1; justify-self: start; }
 .land-field select { width: 100%; }
 .land-field input[aria-invalid='true'] { border-color: var(--err); outline-color: var(--err); }
 
