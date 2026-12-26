@@ -213,6 +213,17 @@ the precache list built by `scripts/sw-manifest.ts`.
   editor with input-aware autocomplete, state shared as `#z=` (gzipped) in the
   URL fragment. Engine quirks are in README.md's "jq engine notes" (argv ~1 MB
   crash guard, `$ARGS` emulation, `--args` unusable in-wasm).
+  `useSession.ts` owns filter/input/options: loaded from localStorage on
+  mount, saved after 500 ms and flushed on unmount and `pagehide`. When an
+  example, Clear, a file or a link replaces the user's own work
+  (`holdsWork` — not an untouched example), the old session is kept in memory
+  (module-level, so it survives a visit to another tool) for "Restore my
+  input". A link is not saved until it is edited; then the saved session moves
+  to the list in `jqplay.set-aside.v1`, still restorable after a reload, and
+  the fragment is dropped from the address bar so a reload shows the edits.
+  Restoring swaps: the work it replaces joins that list. A
+  session too large for storage is saved without its input, and the pane says
+  so.
 - `tools/jwt/` — JWT decode/verify/sign via WebCrypto (HS/RS/PS/ES/EdDSA).
 - `tools/ssl/` — `x509.ts` is a hand-written DER/X.509 parser (strict DER
   lengths, duplicate extensions and impossible dates rejected); chain
