@@ -440,7 +440,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   canvas draw, then resize applies to the kept area; SVG is rasterised at
   the scale that makes the kept area come out at the output size. The
   picture is an aria-hidden pointer shortcut — the X/Y/W/H fields are the
-  control. `gif/` is a hand-written GIF89a encoder (median cut,
+  control; they keep what is typed and apply it on Enter or blur. A size
+  target that cost pixels (`shrunk` in `lib/job.ts`) is a warning on the row.
+  `gif/` is a hand-written GIF89a encoder (median cut,
   Floyd–Steinberg, LZW) because browsers cannot encode GIF — it is
   dynamically imported so it only loads when GIF output is picked, and its
   tests decode what it writes. SVG is input-only and rasterises on the main
