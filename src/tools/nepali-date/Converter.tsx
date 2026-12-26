@@ -34,7 +34,6 @@ export function Converter({ value, onChange, copy }: Props) {
       <section className="ndate-card" aria-labelledby="ndate-convert-title">
         <h2 id="ndate-convert-title">Convert</h2>
         <DateField key={picks} label="Date" value={value} onChange={onChange} onValid={setValid} />
-        {!valid && <p className="ndate-note">Still showing {longBs(bs)} ({longAd(ad)}), not the date typed above.</p>}
         <dl className={`ndate-facts${valid ? '' : ' ndate-old'}`} aria-live="polite">
           {rows.map((row) => (
             <div key={row.label}>
@@ -64,6 +63,8 @@ export function Converter({ value, onChange, copy }: Props) {
             </dd>
           </div>
         </dl>
+        {/* Below the results, so they stay put while a year is typed. */}
+        {!valid && <p className="ndate-note">Still showing {longBs(bs)} ({longAd(ad)}), not the date typed above.</p>}
       </section>
       {/* A new field per pick: picking the day already selected must still replace invalid text. */}
       <MonthGrid value={value} onPick={(n) => { setPicks((p) => p + 1); onChange(n) }} />

@@ -96,7 +96,7 @@ export function DateField({ label, value, onChange, onValid }: Props) {
             onChange={(event) => onAd(event.target.value)}
             onBlur={() => setAdLeft(true)}
             aria-invalid={Boolean(adError)}
-            aria-describedby={adError ? `${id}-error` : undefined}
+            aria-describedby={adError && error === adError ? `${id}-error` : undefined}
           />
         </label>
         <button type="button" onClick={() => { const n = today(); if (inRange(n)) pick(n); else setTodayError('Today is outside 2000–2083 BS.') }}>

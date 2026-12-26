@@ -37,8 +37,8 @@ export function DateMath({ state, set, copy }: Props) {
           </button>
           <DateField label="To" value={state.to} onChange={(to) => set({ to })} onValid={setToValid} />
         </div>
-        {!pairValid && <p className="ndate-note">Still counting {inWords(state.from)} to {inWords(state.to)}, not the dates typed above.</p>}
         <Between from={state.from} to={state.to} valid={pairValid} copy={copy} />
+        {!pairValid && <p className="ndate-note">Still counting {inWords(state.from)} to {inWords(state.to)}, not the dates typed above.</p>}
       </section>
 
       <section className="ndate-card" aria-labelledby="ndate-add-title">
@@ -55,8 +55,8 @@ export function DateMath({ state, set, copy }: Props) {
             {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
           </select>
         </div>
-        {!baseValid && <p className="ndate-note">Still counting from {inWords(state.base)}, not the date typed above.</p>}
         <Added state={state} valid={baseValid} copy={copy} />
+        {!baseValid && <p className="ndate-note">Still counting from {inWords(state.base)}, not the date typed above.</p>}
       </section>
 
       <section className="ndate-help" aria-label="How the counting works">
