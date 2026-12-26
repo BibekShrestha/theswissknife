@@ -238,4 +238,11 @@ export const tools: ToolMeta[] = [
     category: 'time',
     load: () => import('../tools/nepali-date'),
   },
+  {
+    slug: 'driving-test',
+    name: 'Driving license exam (Nepal)',
+    mark: 'DL',
+    category: 'docs',
+    load: () => import('../tools/driving-test'),
+  },
 ]
