@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { getPdfJs } from '../lib/pdfjs'
-import { renderScale } from '../ops/read'
+import { previewSize, renderScale } from '../ops/read'
 
 interface PdfPreviewModalProps {
   bytes: Uint8Array
@@ -15,6 +15,9 @@ export function PdfPreviewModal({ bytes, fileName, onClose }: PdfPreviewModalPro
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [error, setError] = useState('')
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null)
+  const [zoomed, setZoomed] = useState(false)
+  const body = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDivElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
 
@@ -72,19 +75,39 @@ export function PdfPreviewModal({ bytes, fileName, onClose }: PdfPreviewModalPro
     }
   }, [bytes])
 
+  // the room for a page; the outer size, so a scrollbar coming or going does not change it
   useEffect(() => {
-    if (!doc) return
+    const el = body.current
+    if (!el) return
+    const measure = () => {
+      const style = getComputedStyle(el)
+      const width = el.offsetWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      const height = el.offsetHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+      if (width > 0 && height > 0) setBox((old) => (old?.width === width && old.height === height ? old : { width, height }))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!doc || !box) return
     let cancelled = false
     let renderTask: RenderTask | null = null
 
-    async function render(d: PDFDocumentProxy) {
+    async function render(d: PDFDocumentProxy, room: { width: number; height: number }) {
       try {
         const page = await d.getPage(pageNum)
         const canvas = canvasRef.current
         if (cancelled || !canvas) return
-        const viewport = page.getViewport({ scale: renderScale(page.view[2] - page.view[0], page.view[3] - page.view[1], 1.5) })
-        canvas.height = viewport.height
-        canvas.width = viewport.width
+        const base = page.getViewport({ scale: 1 })
+        const shown = previewSize(base, room, zoomed)
+        const viewport = page.getViewport({ scale: renderScale(base.width, base.height, shown.scale * (window.devicePixelRatio || 1)) })
+        canvas.width = Math.max(1, Math.floor(viewport.width))
+        canvas.height = Math.max(1, Math.floor(viewport.height))
+        canvas.style.width = `${shown.width}px`
+        canvas.style.height = `${shown.height}px`
         renderTask = page.render({ canvas, canvasContext: canvas.getContext('2d')!, viewport })
         await renderTask.promise
       } catch (e) {
@@ -93,12 +116,12 @@ export function PdfPreviewModal({ bytes, fileName, onClose }: PdfPreviewModalPro
       }
     }
 
-    render(doc)
+    render(doc, box)
     return () => {
       cancelled = true
       renderTask?.cancel()
     }
-  }, [doc, pageNum])
+  }, [doc, pageNum, box, zoomed])
 
   return (
     <>
@@ -116,12 +139,16 @@ export function PdfPreviewModal({ bytes, fileName, onClose }: PdfPreviewModalPro
             <button onClick={() => setPageNum((p) => Math.min(totalPages, p + 1))} disabled={pageNum >= totalPages} aria-label="Next page">
               <span className="material-symbols-outlined" aria-hidden="true">chevron_right</span>
             </button>
+            <button onClick={() => setZoomed((z) => !z)} aria-label={zoomed ? 'Fit page' : 'Zoom in'} title={zoomed ? 'Fit page' : 'Zoom in'}>
+              <span className="material-symbols-outlined" aria-hidden="true">{zoomed ? 'remove' : 'add'}</span>
+            </button>
             <button ref={closeButton} onClick={onClose} aria-label="Close preview">
               <span className="material-symbols-outlined" aria-hidden="true">close</span>
             </button>
           </div>
         </div>
-        <div className="pdf-preview-body">
+        {/* a zoomed page scrolls, so the keyboard needs a way in */}
+        <div className="pdf-preview-body" ref={body} {...(zoomed ? { tabIndex: 0, role: 'region', 'aria-label': 'Zoomed page' } : {})}>
           {error ? (
             <p style={{ color: 'var(--pdf-muted)' }}>{error}</p>
           ) : (
