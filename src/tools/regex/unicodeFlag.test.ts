@@ -8,6 +8,7 @@ describe('blockingFlag', () => {
       expect(blockingFlag(pattern, 'gv')).toEqual({ flag: 'v', needed: false })
     }
     expect(blockingFlag('[(]', 'v')).toEqual({ flag: 'v', needed: false })
+    expect(blockingFlag('[\u{1F600}]\\-', 'u')).toEqual({ flag: 'u', needed: true })
   })
 
   it('says nothing when the flag is not the problem', () => {

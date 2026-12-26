@@ -17,6 +17,7 @@ export function blockingFlag(pattern: string, flags: string): BlockingFlag | nul
   const flag = flags.includes('u') ? 'u' : flags.includes('v') ? 'v' : null
   if (!flag || parseRegex(pattern, flags).ok || !parseRegex(pattern, flags.replace(flag, '')).ok) return null
   const escapes = pattern.match(/\\[^]\{?/g) ?? []
-  const needed = escapes.some((escape) => UNICODE_ESCAPE.test(escape)) || (flag === 'v' && /--|&&/.test(pattern))
+  // A character past U+FFFF is two units without the flag, so [😀] would match half of it.
+  const needed = escapes.some((escape) => UNICODE_ESCAPE.test(escape)) || /[\u{10000}-\u{10FFFF}]/u.test(pattern) || (flag === 'v' && /--|&&/.test(pattern))
   return { flag, needed }
 }
