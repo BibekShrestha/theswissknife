@@ -141,6 +141,7 @@ export default function NepalCoordsTool() {
   const [batchText, setBatchText] = useState('')
   const [batchInput, setBatchInput] = useState<InputKind>('grid')
   const [batchZone, setBatchZone] = useState<Zone | 'auto'>(84)
+  const [zonePicked, setZonePicked] = useState(false)
   const [batchOrder, setBatchOrder] = useState<Order>('auto')
   const deferredText = useDeferredValue(batchText)
   const batch = useMemo(() => {
@@ -152,12 +153,15 @@ export default function NepalCoordsTool() {
   }, [deferredText, batchInput, batchOrder, batchZone, state.shift])
 
   const outside = useMemo(() => batch.done.filter((c) => c.warnings.includes('outside')).length, [batch])
+  const farFromZone = useMemo(() => batch.done.filter((c) => c.warnings.includes('zone') && !c.warnings.includes('outside')).length, [batch])
   const inNepal = batch.done.length - outside
   const detected = useMemo(() => detectInput(deferredText), [deferredText])
   const kindButtons = useRef<Partial<Record<InputKind, HTMLButtonElement | null>>>({})
 
   const setBatchKind = (input: InputKind) => {
     setBatchInput(input)
+    // Until a zone is picked, a latitude/longitude goes to its own; a grid list has to be in one.
+    if (input === 'geo' && !zonePicked) setBatchZone('auto')
     if (input === 'grid' && batchZone === 'auto') setBatchZone(84)
   }
 
@@ -312,7 +316,7 @@ export default function NepalCoordsTool() {
                 <button ref={(el) => { kindButtons.current.grid = el }} className={batchInput === 'grid' ? 'on' : ''} aria-pressed={batchInput === 'grid'} onClick={() => setBatchKind('grid')}>MUTM E/N</button>
                 <button ref={(el) => { kindButtons.current.geo = el }} className={batchInput === 'geo' ? 'on' : ''} aria-pressed={batchInput === 'geo'} onClick={() => setBatchKind('geo')}>Lat/lon</button>
               </div>
-              <ZonePicker value={batchZone} allowAuto={batchInput === 'geo'} autoLabel="Nearest each" label="Batch zone" onChange={setBatchZone} />
+              <ZonePicker value={batchZone} allowAuto={batchInput === 'geo'} autoLabel="Nearest each" label="Batch zone" onChange={(zone) => { setBatchZone(zone); setZonePicked(true) }} />
               <label className="ncoord-inline">
                 <span>Columns</span>
                 <select value={batchOrder} onChange={(event) => setBatchOrder(event.target.value as Order)}>
@@ -355,7 +359,7 @@ export default function NepalCoordsTool() {
                   </div>
                 )}
                 <div className="ncoord-batch-summary" aria-live="polite">
-                  <span>{inNepal.toLocaleString('en')} converted{outside ? `, ${outside.toLocaleString('en')} outside Nepal` : ''}{batch.bad.length ? `, ${batch.bad.length.toLocaleString('en')} not converted` : ''}{batch.parsed.header ? ' · header skipped' : ''}{batch.parsed.skipped ? ` · ${batch.parsed.skipped.toLocaleString('en')} lines past the limit not read` : ''}</span>
+                  <span>{inNepal.toLocaleString('en')} converted{farFromZone ? ` (${farFromZone.toLocaleString('en')} far from the chosen zone)` : ''}{outside ? `, ${outside.toLocaleString('en')} outside Nepal` : ''}{batch.bad.length ? `, ${batch.bad.length.toLocaleString('en')} not converted` : ''}{batch.parsed.header ? ' · header skipped' : ''}{batch.parsed.skipped ? ` · ${batch.parsed.skipped.toLocaleString('en')} lines past the limit not read` : ''}</span>
                   <button disabled={!batch.done.length} onClick={() => { download(csv(), 'nepal-coordinates.csv'); showToast('CSV downloaded') }}>
                     <span className="material-symbols-outlined" aria-hidden>download</span> CSV
                   </button>

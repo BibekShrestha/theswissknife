@@ -59,3 +59,18 @@ it('offers the reverse, and counts bad and outside lines apart', () => {
   expect(mismatch()).toBeNull()
   expect(summary()).toBe('1 converted, 1 outside Nepal, 1 not converted')
 })
+
+const zoneButton = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Batch zone"] button')].find((b) => b.textContent === label)!
+
+it('switches to each point’s own zone, unless one was picked', () => {
+  paste('BIR,26.4525,87.2718')
+  act(() => mismatch()!.querySelector('button')!.click())
+  expect(zoneButton('Nearest each').getAttribute('aria-pressed')).toBe('true')
+  expect(summary()).toBe('1 converted')
+  act(() => zoneButton('84° E').click())
+  expect(summary()).toBe('1 converted (1 far from the chosen zone)')
+  const kind = (label: string) => act(() => [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Batch input is"] button')].find((b) => b.textContent === label)!.click())
+  kind('MUTM E/N')
+  kind('Lat/lon')
+  expect(zoneButton('84° E').getAttribute('aria-pressed')).toBe('true')
+})
