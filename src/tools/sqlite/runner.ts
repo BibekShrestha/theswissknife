@@ -48,6 +48,14 @@ export class ImportCancelledError extends Error {
   }
 }
 
+/** The runner was disposed (the database was closed) with this request waiting or in flight. */
+export class RunnerClosedError extends Error {
+  constructor() {
+    super('The SQLite runner was closed.')
+    this.name = 'RunnerClosedError'
+  }
+}
+
 type Args<K extends SqliteCall> = SqliteCalls[K]['args']
 type Result<K extends SqliteCall> = SqliteCalls[K]['result']
 
@@ -175,7 +183,7 @@ export function createSqliteRunner(spawn: () => WorkerLike, options: Options = {
 
   function enqueue<T>(job: () => Promise<T>): Promise<T> {
     const run = queue.then(() => {
-      if (disposed) throw new Error('The SQLite runner was closed.')
+      if (disposed) throw new RunnerClosedError()
       return job()
     })
     queue = run.catch(() => undefined)
@@ -233,7 +241,7 @@ export function createSqliteRunner(spawn: () => WorkerLike, options: Options = {
     const p = pending
     pending = null
     kill()
-    p?.reject(new Error('The SQLite runner was closed.'))
+    p?.reject(new RunnerClosedError())
   }
 
   return { open, call, analyze, importData, dispose }

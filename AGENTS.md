@@ -548,7 +548,14 @@ the precache list built by `scripts/sw-manifest.ts`.
   both axes for very large files. "Query with SQL" re-serialises every row
   (edits included, filters/sort ignored) as comma CSV and `sendTo('sqlite')`s
   it, with the header choice as RFC 4180's `header=present|absent` MIME
-  parameter.
+  parameter. The text, the parsed rows with their cell edits and the view
+  settings live in `session.ts`, a module-level store read with `useSession`
+  (memory only), so they are still there after a visit to another tool;
+  `parsedFrom` is what keeps the reopened tool from re-parsing the edits
+  away. Its beforeunload prompt is registered at module level and asks while
+  there are edits, whichever tool is showing; Clear resets the whole store.
+  Enter in the cell editor moves to the next row, found by row rather than
+  position because the edit may re-sort or filter out its own.
 - `tools/html-table/` — parses pasted HTML with `DOMParser` (inert: no scripts
   run, nothing touches the live document), expands colspan/rowspan into a
   grid, exports CSV, TSV, JSON or Markdown.
@@ -575,7 +582,16 @@ the precache list built by `scripts/sw-manifest.ts`.
   error rolls the batch back. Imports are exempt from `QUERY_TIMEOUT_MS`:
   the runner restarts their deadline on every progress report
   (`IMPORT_STALL_MS`). `/sqlite` takes a `takeHandoff('sqlite')` payload on
-  mount and offers it as an import into a new in-memory database.
+  mount and offers it as an import into the open database, or a new in-memory
+  one when none is open. `session.ts` holds the runner (its worker, the open
+  database) and all state about it at module level, read with `useSession`, so
+  leaving the tool closes nothing: unsaved edits, a running query and a
+  running import carry on, and the beforeunload prompt stays armed from any
+  tool. Write such state through the store, never `useState` — the component
+  may be gone when a request resolves. Close disposes the runner (requests
+  then reject with `RunnerClosedError`, which is not shown); leaving with
+  nothing open stops an idle worker (`releaseIfIdle`). Browse exports cover
+  the page on screen only, and the label and toast say so.
 - `tools/hash/` — SHA-1/256/384/512 digests and HMACs via WebCrypto only
   (no MD5: `crypto.subtle` lacks it, so don't advertise it). Files are read
   whole with `File.arrayBuffer` — no streaming. Compare (`compareDigest`)

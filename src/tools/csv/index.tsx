@@ -12,17 +12,17 @@ import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
 import { useToast } from '../../shell/useToast'
-import { Grid, type Cursor } from './Grid'
+import { Grid } from './Grid'
 import { GroupPicker } from './GroupPicker'
-import { decodeBytes, ENCODING_LABELS, type Encoding } from './decode'
+import { decodeBytes, ENCODING_LABELS } from './decode'
 import {
   DELIMITERS,
   DELIMITER_LABELS,
   detectDelimiter,
   parseCsv,
-  type ParseResult,
 } from './parse'
 import { FILE_META, quoteField, serialize, type Format } from './serialize'
+import { clearSession, EMPTY, getSession, setters, useSession, type Origin, type ParseInput } from './session'
 import {
   columnName,
   columnTypes,
@@ -36,7 +36,6 @@ import {
   type Filter,
   looksLikeHeader,
   measureColumn,
-  type Sort,
 } from './view'
 import './csv.css'
 
@@ -56,8 +55,6 @@ const EDITABLE_CHARS = 2_000_000
 /** Past this, a browser tab cannot hold the text and the parsed rows at once. */
 const MAX_FILE_BYTES = 128 * 1024 * 1024
 
-const EMPTY: ParseResult = { rows: [], width: 0, issues: [], raggedRows: 0 }
-
 /** Where a keystroke or a paste belongs to the reader, not to the tool. */
 const TYPING = 'input, textarea, [contenteditable="true"]'
 
@@ -70,53 +67,31 @@ const formatBytes = (bytes: number) =>
       ? `${(bytes / 1024).toFixed(1)} KB`
       : `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
-interface Origin {
-  name: string
-  bytes: number
-  encoding: Encoding
-  fromBom: boolean
-}
+const sameInput = (a: ParseInput | null, b: ParseInput) =>
+  a !== null && (Object.keys(b) as (keyof ParseInput)[]).every((key) => a[key] === b[key])
+
+const {
+  setText, setOrigin, setSourceOpen, setDelimiterChoice, setQuote, setComment, setSkipEmptyLines,
+  setTrim, setHeaderChoice, setOptionsOpen, setQuery, setCaseSensitive, setSearchColumn, setSort,
+  setFilters, setGroupBy, setCollapsed, setCursor, setFormat, setInferTypes, setEdits, setParsed,
+  setParsedFrom, setParsing, setParseMs, setWidths, setWidthsFor,
+} = setters
 
 export default function CsvTool() {
-  const [text, setText] = useState('')
-  const [origin, setOrigin] = useState<Origin | null>(null)
-  const [sourceOpen, setSourceOpen] = useState(false)
+  // The file, its edits and how it is viewed are held outside the component (see session.ts).
+  const {
+    text, origin, sourceOpen, delimiterChoice, quote, comment, skipEmptyLines, trim, headerChoice,
+    optionsOpen, query, caseSensitive, searchColumn, sort, filters, groupBy, collapsed, cursor,
+    format, inferTypes, edits, parsed, parsedFrom, parsing, parseMs, widths,
+  } = useSession()
   const [dragging, setDragging] = useState(false)
-
-  const [delimiterChoice, setDelimiterChoice] = useState('auto')
-  const [quote, setQuote] = useState('"')
-  const [comment, setComment] = useState('')
-  const [skipEmptyLines, setSkipEmptyLines] = useState(true)
-  const [trim, setTrim] = useState(false)
-  const [headerChoice, setHeaderChoice] = useState<'auto' | 'yes' | 'no'>('auto')
-  const [optionsOpen, setOptionsOpen] = useState(false)
-
-  const [query, setQuery] = useState('')
-  const [caseSensitive, setCaseSensitive] = useState(false)
-  const [searchColumn, setSearchColumn] = useState(-1)
-  const [sort, setSort] = useState<Sort | null>(null)
-  const [filters, setFilters] = useState<Filter[]>([])
-  const [groupBy, setGroupBy] = useState(-1)
   const [groupPicker, setGroupPicker] = useState<HTMLElement | null>(null)
   const closeGroupPicker = useCallback(() => setGroupPicker(null), [])
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
-  const [cursor, setCursor] = useState<Cursor | null>(null)
-
-  const [format, setFormat] = useState<Format>('csv')
-  const [inferTypes, setInferTypes] = useState(true)
-  const [edits, setEdits] = useState(0)
-
-  const [parsed, setParsed] = useState<ParseResult>(EMPTY)
-  const [parsing, setParsing] = useState(false)
-  const [parseMs, setParseMs] = useState(0)
-  const [widths, setWidths] = useState<number[]>([])
 
   const { toast, showToast } = useToast()
   const copy = useCopy(showToast)
   const fileRef = useRef<HTMLInputElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
-  const editsRef = useRef(edits)
-  editsRef.current = edits
 
   /**
    * Edits live in the parsed rows, not in the text, so anything that re-reads
@@ -125,14 +100,15 @@ export default function CsvTool() {
    * them. Returns whether to go ahead.
    */
   const confirmDiscard = useCallback((what: string) => {
-    const count = editsRef.current
+    const count = getSession().edits
     if (count === 0) return true
     const ok = window.confirm(
       `${what} re-reads the text and discards your ${count} cell edit${count === 1 ? '' : 's'} — the text does not contain ${count === 1 ? 'it' : 'them'}. Copy or download the table first to keep ${count === 1 ? 'it' : 'them'}.`,
     )
     if (ok) {
-      editsRef.current = 0
       setEdits(0)
+      // Even if what comes next is the same text again, its rows are not.
+      setParsedFrom(null)
     }
     return ok
   }, [])
@@ -147,8 +123,17 @@ export default function CsvTool() {
   const delimiter = delimiterChoice === 'auto' ? detection.delimiter : delimiterChoice
 
   useEffect(() => {
+    // Already superseded (typed on, or cleared): the deferred value catches up next.
+    if (deferredText !== getSession().text) return
+    const input = { text: deferredText, delimiter, quote, comment, skipEmptyLines, trim }
+    // Coming back to the tool: these rows are already here, edits included.
+    if (sameInput(parsedFrom, input)) {
+      setParsing(false)
+      return
+    }
     if (!deferredText) {
       setParsed(EMPTY)
+      setParsedFrom(input)
       setParseMs(0)
       setParsing(false)
       return
@@ -161,6 +146,7 @@ export default function CsvTool() {
       const started = performance.now()
       const result = parseCsv(deferredText, { delimiter, quote, comment, skipEmptyLines, trim })
       setParsed(result)
+      setParsedFrom(input)
       setParseMs(performance.now() - started)
       setParsing(false)
     }, 0)
@@ -168,7 +154,7 @@ export default function CsvTool() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [deferredText, delimiter, quote, comment, skipEmptyLines, trim])
+  }, [deferredText, delimiter, quote, comment, skipEmptyLines, trim, parsedFrom])
 
   const { rows, width } = parsed
   const autoHeader = useMemo(() => looksLikeHeader(rows, width), [rows, width])
@@ -204,7 +190,11 @@ export default function CsvTool() {
 
   // Widths follow the content. Sorting and searching leave them alone; a
   // re-parse re-measures, since the columns themselves may be different.
+  // Reopening the tool does not, so hand-set widths survive it.
   useEffect(() => {
+    const measured = getSession().widthsFor
+    if (measured?.rows === rows && measured.bodyStart === bodyStart) return
+    setWidthsFor({ rows, bodyStart })
     setWidths(initialWidths(rows, width, bodyStart))
   }, [rows, width, bodyStart])
 
@@ -545,7 +535,7 @@ export default function CsvTool() {
               <button onClick={loadSample}>Load sample</button>
               <button onClick={() => fileRef.current?.click()}>Open a file…</button>
               <div className="spacer" />
-              <button onClick={() => confirmDiscard('Clearing') && load('', null)} disabled={!text}>
+              <button onClick={() => confirmDiscard('Clearing') && clearSession()} disabled={!text}>
                 Clear
               </button>
             </footer>
