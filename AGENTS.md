@@ -803,7 +803,14 @@ the precache list built by `scripts/sw-manifest.ts`.
   reads year-first numbers and month names in any order (English spellings
   and Devanagari, Nepali digits) and refuses day-first numbers as
   ambiguous. Fiscal year = 1 Shrawan to end of Asar. Saturdays are counted
-  and marked; public holidays are not known. Fragment: `#d=<BS>` or
+  and marked; public holidays are not known. `DateField.tsx` keeps the text
+  of both boxes apart from the date: a date input reports every step of a
+  typed year (`0001-06-24` … `1995-06-24`), so a date is taken only when the
+  table covers it and the range error waits for a four-digit year or blur.
+  Until then `onValid(false)` makes the parent dim the older results, say
+  which date they are for and disable their copy buttons. When today is past
+  the table a note at the top says so (the tool opens on the last covered
+  day). Fragment: `#d=<BS>` or
   `#t=math&a=&b=&s=&o=&n=&u=` (`share.ts`). Classes use `ndate-`.
 - `tools/driving-test/` — Nepal's written driving license exam (Category B and
   A & K). The questions are content, not code: `data/category-<id>.json` (one
