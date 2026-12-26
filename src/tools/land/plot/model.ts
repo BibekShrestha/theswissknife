@@ -69,6 +69,28 @@ export function undo(plot: Plot): Plot {
   }
 }
 
+/** A plot replaced whole, by Clear or "Start from". */
+export interface Replaced {
+  before: Plot
+  after: Plot
+}
+
+/**
+ * The Undo button: brings back a plot that was replaced whole, right after
+ * the replacement or once nothing is left of what followed it; otherwise
+ * takes back one step of drawing.
+ */
+export function undoStep(plot: Plot, replaced: Replaced[]): { plot: Plot; replaced: Replaced[] } {
+  let rest = replaced
+  while (rest.length) {
+    const { before, after } = rest[rest.length - 1]
+    if (plot !== after && plot.points.length) break
+    rest = rest.slice(0, -1)
+    if (before.points.length || plot.points.length) return { plot: before, replaced: rest }
+  }
+  return { plot: undo(plot), replaced: rest }
+}
+
 export function moveCorner(plot: Plot, i: number, x: number, y: number): Plot {
   const points = plot.points.slice()
   points[i] = [clamp(Math.round(x), 0, SKETCH_W), clamp(Math.round(y), 0, SKETCH_H)]

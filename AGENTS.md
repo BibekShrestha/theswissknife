@@ -746,7 +746,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   carry upward (never "4 dam"); `parseCompound` reads land-record notation
   (`0-4-2-1`, `/` or spaces, short forms fill from the left, Devanagari
   digits). Add a unit only with a definition that has a single settled
-  value — regional variants are why the tool is scoped to Nepal. "Sketch a
+  value — regional variants are why the tool is scoped to Nepal. The form
+  starts empty (blank = 0); the example is a placeholder until something is
+  typed, never a value. "Sketch a
   plot" (`plot/`): the SVG sketch (`PlotEditor.tsx`, aria-hidden — every
   measurement is also a labelled field) gives only corner order and
   handedness; lengths come from the fields. Sides alone don't fix a shape,
@@ -755,7 +757,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   two-circle intersection on the sketch's side, takes the shoelace area
   (concave plots work), reports what is missing, and checks every
   measurement against the result (`TOLERANCE`, 0.2°) and the outline for
-  self-crossing. Its area is a double, kept to 1e-8 m². "From Google
+  self-crossing. Its area is a double, kept to 1e-8 m². Clear and "Start
+  from" keep the plot they replace so Undo can bring it back (`undoStep`;
+  memory only). "From Google
   Earth" (`earth/`): `xml.ts` is a copy of tools/kml's reader; `kml.ts`
   keeps closed shapes (Polygon with holes, closed LineString, LinearRing)
   and names open paths as skipped; `load.ts` takes KML or KMZ (jszip, lazy;
