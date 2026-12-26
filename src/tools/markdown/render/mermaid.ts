@@ -21,7 +21,21 @@ function load(): Promise<Mermaid> {
   mermaidPromise ??= import('mermaid').then((m) => {
     const mermaid = m.default
     // strict: mermaid sanitises labels and refuses click handlers.
-    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'default' })
+    // The rest keeps mermaid 11's drawings: 12 defaults to the ELK engine
+    // (another 1.4 MB), a shadowed look and narrower labels in wider boxes.
+    // A site-wide layout also replaces the ones mindmap and swimlane pick for
+    // themselves, so those are named. A diagram's own config still wins.
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: 'strict',
+      theme: 'default',
+      layout: 'dagre',
+      look: 'classic',
+      flowchart: { wrappingWidth: 200, minNodeWidth: 0 },
+      state: { wrappingWidth: 200, minNodeWidth: 0 },
+      mindmap: { layout: 'cose-bilkent' },
+      swimlane: { layout: 'swimlane' },
+    })
     return mermaid
   })
   return mermaidPromise
