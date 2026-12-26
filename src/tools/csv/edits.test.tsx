@@ -4,10 +4,11 @@
  * happens to edits, and what a paste into the grid does.
  * @vitest-environment jsdom
  */
-import { act } from 'react'
+import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CsvTool from './index'
+import { clearSession } from './session'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -73,6 +74,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   act(() => root.unmount())
+  // The open file outlives the component; the next test starts without one.
+  clearSession()
   host.remove()
   vi.unstubAllGlobals()
 })
@@ -169,4 +172,114 @@ describe('CSV-8: the keyboard cursor is exposed to assistive tech', () => {
     })
     expect(document.getElementById(grid.getAttribute('aria-activedescendant')!)).toBe(cell(2, 2))
   })
+})
+
+describe('cell edits by keyboard', () => {
+  const focusedCell = () => document.getElementById($('[role="grid"]')!.getAttribute('aria-activedescendant') ?? '')
+  const press = (target: Element, key: string) =>
+    act(async () => {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    })
+  const select = (row: number, column: number) =>
+    act(async () => {
+      cell(row, column)!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    })
+
+  it('Enter saves once, gives the focus back to the grid and moves down a row', async () => {
+    const grid = $('[role="grid"]')!
+    await select(1, 1)
+    await press(grid, 'Enter')
+    const input = $<HTMLInputElement>('.csv-editor')!
+    expect(document.activeElement).toBe(input)
+    await act(async () => setValue(input, 'Edited'))
+    await press(input, 'Enter')
+    expect(editsLabel()).toBe('1 edit')
+    expect(document.activeElement).toBe(grid)
+    expect(focusedCell()).toBe(cell(2, 1))
+    await press(grid, 'ArrowDown')
+    expect(focusedCell()).toBe(cell(3, 1))
+  })
+
+  it('Escape drops the change, keeps the cell and gives the focus back', async () => {
+    const grid = $('[role="grid"]')!
+    await select(1, 1)
+    await press(grid, 'Enter')
+    const input = $<HTMLInputElement>('.csv-editor')!
+    await act(async () => setValue(input, 'Edited'))
+    await press(input, 'Escape')
+    expect(cell(1, 1)!.textContent).toBe('Nikhil Bhatt')
+    expect(editsLabel()).toBe('')
+    expect(document.activeElement).toBe(grid)
+    expect(focusedCell()).toBe(cell(1, 1))
+  })
+
+  it('lands on the next row even when the edit moves its own row away', async () => {
+    const byName = Array.from(host.querySelectorAll<HTMLButtonElement>('.csv-head-cell button')).find((b) =>
+      b.textContent?.includes('name'),
+    )!
+    await act(async () => byName.click())
+    const second = cell(1, 1)!.textContent
+    await select(0, 1)
+    await editCell(0, 1, 'zzz')
+    expect(focusedCell()?.textContent).toBe(second)
+    expect(focusedCell()).toBe(cell(0, 1))
+  })
+})
+
+describe('leaving the tool', () => {
+  const reopen = async () => {
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    await act(async () => root.render(<StrictMode><CsvTool /></StrictMode>))
+    await settle()
+  }
+  const reloadPrompts = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+
+  it('keeps the file, the edits and the view for when it is opened again', async () => {
+    await editCell(0, 1, 'Edited name')
+    await act(async () => setValue($<HTMLInputElement>('input[aria-label="Search rows"]')!, 'edited'))
+    await settle()
+    await reopen()
+    expect($<HTMLInputElement>('input[aria-label="Search rows"]')!.value).toBe('edited')
+    expect(host.querySelectorAll('.csv-body .csv-row')).toHaveLength(1)
+    expect(cell(0, 1)!.textContent).toBe('Edited name')
+    expect(editsLabel()).toBe('1 edit')
+    // Edits are still asked about, not silently re-parsed away.
+    await act(async () => button('Load sample CSV').click())
+    expect(confirmSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks before a reload while there are edits, also from another tool', async () => {
+    expect(reloadPrompts()).toBe(false)
+    await editCell(0, 1, 'Edited name')
+    expect(reloadPrompts()).toBe(true)
+    await act(async () => root.unmount())
+    expect(reloadPrompts()).toBe(true)
+  })
+
+  it('Clear lets go of all of it', async () => {
+    await editCell(0, 1, 'Edited name')
+    await act(async () => button('Show the pasted text').click())
+    confirmSpy.mockReturnValue(true)
+    const clear = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Clear')!
+    await act(async () => clear.click())
+    await settle()
+    expect(reloadPrompts()).toBe(false)
+    await reopen()
+    expect($('[role="grid"]')).toBeNull()
+    expect($<HTMLTextAreaElement>('textarea')!.value).toBe('')
+    // The same text again is read again, without the edit.
+    await act(async () => button('Load sample CSV').click())
+    await settle()
+    expect(cell(0, 1)!.textContent).toBe('Alvarez, Renata')
+  })
+})
+
+it('discarding edits by reloading the same text really drops them', async () => {
+  await editCell(0, 1, 'Edited name')
+  confirmSpy.mockReturnValue(true)
+  await act(async () => button('Load sample CSV').click())
+  await settle()
+  expect(cell(0, 1)!.textContent).toBe('Alvarez, Renata')
+  expect(editsLabel()).toBe('')
 })

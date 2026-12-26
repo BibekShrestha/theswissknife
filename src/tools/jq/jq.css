@@ -436,12 +436,24 @@ button.settings-on {
 .pane-actions {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 5px;
 }
 
 .pane-actions button {
   font-size: 11.5px;
   padding: 2.5px 8px;
+}
+
+.jq-save-note {
+  font-size: var(--fs-xs);
+  color: var(--warn);
+}
+
+.pane-actions .jq-restore {
+  border-color: var(--accent);
+  white-space: nowrap;
 }
 
 .io-area {
@@ -716,5 +728,13 @@ body.dragging .divider::after {
 
   .divider {
     display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  /* Its own row, or it pushes Clear onto one. */
+  .pane-actions .jq-restore {
+    flex-basis: 100%;
+    justify-content: center;
   }
 }
