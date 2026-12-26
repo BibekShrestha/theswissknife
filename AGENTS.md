@@ -586,7 +586,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   no period field, so exports are 30 s). QR images go through ZXing-C++ in
   `scan/scan.worker.ts` (same `locateFile` override as the QR tool, copied —
   not imported) under a deadline; re-import QR codes are drawn from `uqr`'s
-  matrix as one SVG path. Secrets are hidden until revealed and nothing is
+  matrix as one SVG path. While a period is being typed the pasted secret's
+  codes are hidden until Enter or blur applies it, never made from half a
+  number. Secrets are hidden until revealed and nothing is
   persisted — no storage, no URL fragment.
 - `tools/curl/` — cURL converter. `tokenize.ts` is a hand-written, linear
   word splitter for bash (quotes, `$'…'` with UTF-8 byte escapes read as

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { encodeBase32 } from './base32'
 import { entryTitle, type Entry } from './entries'
 import { groupCode, useCodes, useKey } from './hooks'
+import { NumberField } from './NumberField'
 import { findCode, MAX_COUNTER, totpCounter, type Match } from './otp'
 import { qrPath } from './qrcode'
 import { buildOtpauth, type Account } from './uri'
@@ -28,6 +29,7 @@ export function Detail({ entry, account, now, counter, onCounter, window, onWind
   const isTotp = account.type === 'totp'
   const centre = isTotp ? totpCounter(now, account.period) : counter
   const key = useKey(account)
+  const [windowDraft, setWindowDraft] = useState<string | null>(null)
 
   const rows = useMemo(() => {
     const out: { offset: number; counter: bigint }[] = []
@@ -81,10 +83,7 @@ export function Detail({ entry, account, now, counter, onCounter, window, onWind
       <div className="otp-windows">
         <div className="otp-windows-head">
           <h3>{isTotp ? 'Windows around now' : 'Counters around this one'}</h3>
-          <label className="otp-inline">
-            <span className="otp-label">Window ±</span>
-            <input type="number" min={0} max={MAX_WINDOW} value={window} onChange={(e) => onWindow(Math.min(MAX_WINDOW, Math.max(0, Math.round(Number(e.target.value)) || 0)))} />
-          </label>
+          <NumberField label="Window ±" value={window} min={0} max={MAX_WINDOW} onChange={onWindow} draft={windowDraft} onDraft={setWindowDraft} />
         </div>
         <table className="otp-table">
           <thead>
