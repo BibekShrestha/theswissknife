@@ -11,7 +11,7 @@ import { declaredEncoding } from './kml/xml'
 import { writeKml } from './kml/write'
 import { plural, vertexCount, type Feature, type Geometry, type Note } from './model'
 import { buildPreview, type Preview } from './preview'
-import { CrsError, LONLAT, parseProj, utmProj, utmZoneFor, UNITS, type Crs } from './proj/crs'
+import { CrsError, LONLAT, mutmMeridianFor, mutmProj, parseProj, utmProj, utmZoneFor, UNITS, type Crs } from './proj/crs'
 
 export type Direction = 'kml-to-dxf' | 'dxf-to-kml'
 
@@ -19,7 +19,7 @@ export type Direction = 'kml-to-dxf' | 'dxf-to-kml'
 export type DxfUnit = 'crs' | 'm' | 'ft' | 'us-ft' | 'mm'
 
 export interface KmlToDxfOptions {
-  /** A PROJ string, or 'utm-auto' for the UTM zone at the data's centre. */
+  /** A PROJ string, or 'utm-auto' / 'mutm-auto' for the zone at the data's centre, or 'local-tm'. */
   crs: string
   units: DxfUnit
   altitude: boolean
@@ -62,6 +62,8 @@ export interface Summary {
   insunits?: number
   notes: Note[]
   preview: Preview
+  /** KML → DXF: the middle of the data, which the automatic zones come from. */
+  center?: { lon: number; lat: number }
 }
 
 export type ConvertResult = { ok: true; summary: Summary } | { ok: false; error: string }
@@ -153,10 +155,15 @@ export function localGridProj(lon: number, lat: number) {
   return `+proj=tmerc +lat_0=${lat.toFixed(6)} +lon_0=${lon.toFixed(6)} +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs`
 }
 
-function resolveCrs(spec: string, features: Feature[]): Crs {
-  if (spec !== 'utm-auto' && spec !== 'local-tm') return parseProj(spec)
+function centre(features: Feature[]) {
   const b = bounds(features)
-  const lon = (b.minX + b.maxX) / 2, lat = (b.minY + b.maxY) / 2
+  return { lon: (b.minX + b.maxX) / 2, lat: (b.minY + b.maxY) / 2 }
+}
+
+function resolveCrs(spec: string, features: Feature[]): Crs {
+  if (spec !== 'utm-auto' && spec !== 'mutm-auto' && spec !== 'local-tm') return parseProj(spec)
+  const { lon, lat } = centre(features)
+  if (spec === 'mutm-auto') return parseProj(mutmProj(mutmMeridianFor(lon)))
   if (spec === 'local-tm') return parseProj(localGridProj(lon, lat), 'Local grid centred on the data (true ground distances)')
   const zone = utmZoneFor(lon, lat)
   return parseProj(utmProj(zone, lat < 0))
@@ -254,8 +261,8 @@ export async function kmlToDxf(name: string, bytes: Uint8Array, options: KmlToDx
     if (stretch > 0.0025) notes.push({ level: 'warn', text: `The data reaches far from the projection's central meridian (${crs.centralMeridian}°), where Transverse Mercator stretches distances by up to ${(stretch * 100).toFixed(1)}%. A zone nearer the data, or a coordinate system made for the whole area, draws truer.` })
 
     // Grid vs ground: a projected drawing measures areas scaled by this.
-    const gb = bounds(read.features)
-    const scaleHere = crs.kind === 'projected' ? areaScale(crs, (gb.minX + gb.maxX) / 2, (gb.minY + gb.maxY) / 2) : 1
+    const center = centre(read.features)
+    const scaleHere = crs.kind === 'projected' ? areaScale(crs, center.lon, center.lat) : 1
     if (crs.kind === 'projected' && Math.abs(scaleHere - 1) >= 1e-4 && options.crs !== 'local-tm') {
       const linear = (Math.sqrt(scaleHere) - 1) * 100, areal = (scaleHere - 1) * 100
       notes.push({ level: 'info', text: `${crs.label} is a map grid, not the ground: here a drawing in it measures distances ${Math.abs(linear).toFixed(3)}% ${linear < 0 ? 'shorter' : 'longer'} and areas ${Math.abs(areal).toFixed(3)}% ${areal < 0 ? 'smaller' : 'larger'} than on the ground. For true ground distances in CAD, pick Projection → Local grid.` })
@@ -314,6 +321,7 @@ export async function kmlToDxf(name: string, bytes: Uint8Array, options: KmlToDx
         hasZ: read.hasAltitude,
         notes,
         preview: buildPreview(features),
+        center,
       },
     }
   } catch (error) {
@@ -391,7 +399,7 @@ export async function dxfToKml(name: string, bytes: Uint8Array, options: DxfToKm
       preview: buildPreview(drawn),
     }
     if (!options.crs) {
-      if (!suggestion && looksLikeUtm(drawn)) notes.unshift({ level: 'info', text: 'The coordinates look like UTM eastings and northings — pick the zone the drawing was made in.' })
+      if (!suggestion && looksLikeUtm(drawn)) notes.unshift({ level: 'info', text: 'The coordinates look like eastings and northings in UTM, or in MUTM if the drawing is from Nepal. The numbers can’t say which grid or zone, so check what the drawing was made in.' })
       return { ok: true, summary: { ...base, needsCrs: true, facts, notes } }
     }
 

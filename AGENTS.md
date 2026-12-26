@@ -716,7 +716,14 @@ the precache list built by `scripts/sw-manifest.ts`.
   CAD then measures ground distances (UTM's k0 = 0.9996 and growth away
   from the meridian make a UTM drawing's areas ~0.05–0.1% off, which users
   notice against Google Earth or /land). `areaScale` reports any projected
-  grid's area factor at the data by central differences against M and N. DXF in (`dxf/read.ts`) walks the text with a cursor
+  grid's area factor at the data by central differences against M and N.
+  Nepal's MUTM is not in EPSG, so `mutmProj` builds its PROJ string (Everest
+  1830, k = 0.9999, EPSG:6208 as `+towgs84`; parameters copied from
+  tools/nepal-coords) for 81/84/87° E, and `parseProj` names that string.
+  `utm-auto` / `mutm-auto` take the zone from a KML's data; a DXF can't say
+  where it is, so its zone or meridian starts empty and nothing is converted
+  until one is picked. A `CRS:` comment is applied only while no grid has
+  been chosen. DXF in (`dxf/read.ts`) walks the text with a cursor
   (no line array): R12–2018, $DWGCODEPAGE before 2007, LAYER table
   (off/frozen skipped unless asked), BLOCKS with nested and MINSERT
   inserts (layer 0 and BYBLOCK inherited, depth and cycle bounded), OCS via

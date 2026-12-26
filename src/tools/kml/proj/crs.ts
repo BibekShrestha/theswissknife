@@ -333,6 +333,8 @@ export function parseProj(text: string, label?: string): Crs {
   }
 
   const canonical = text.trim().split(/\s+/).filter(Boolean).map((t) => (t.startsWith('+') ? t : `+${t}`)).join(' ')
+  const mutm = MUTM_MERIDIANS.find((meridian) => mutmProj(meridian) === canonical)
+  if (mutm) defaultLabel = `Nepal MUTM ${mutm}° E (EPSG:6208 shift to WGS84)`
 
   if (kind === 'geographic') {
     return {
@@ -372,6 +374,23 @@ export function utmZoneFor(lon: number, lat: number): number {
 
 export function utmProj(zone: number, south: boolean) {
   return `+proj=utm +zone=${zone}${south ? ' +south' : ''} +datum=WGS84 +units=m +no_defs`
+}
+
+/** Central meridians of Nepal's Modified UTM grid (MUTM), which is not in EPSG. */
+export const MUTM_MERIDIANS = [81, 84, 87] as const
+export type MutmMeridian = (typeof MUTM_MERIDIANS)[number]
+
+/** The meridian nearest a longitude (a tie at 82.5° or 85.5° goes east). */
+export function mutmMeridianFor(lon: number): MutmMeridian {
+  return MUTM_MERIDIANS[Math.min(2, Math.max(0, Math.round((lon - 81) / 3)))]
+}
+
+/**
+ * MUTM on Nepal 1981 (Everest 1830, k = 0.9999). The +towgs84 is EPSG:6208,
+ * "Nepal 1981 to WGS 84 (1)", the one shift EPSG holds; accuracy about 0.3 m.
+ */
+export function mutmProj(meridian: MutmMeridian) {
+  return `+proj=tmerc +lat_0=0 +lon_0=${meridian} +k=0.9999 +x_0=500000 +y_0=0 +ellps=evrst30 +towgs84=293.17,726.18,245.36 +units=m +no_defs`
 }
 
 export const WEB_MERCATOR = '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +no_defs'

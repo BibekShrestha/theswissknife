@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CrsError, LONLAT, parseProj, utmProj, utmZoneFor, WEB_MERCATOR } from './crs'
+import { CrsError, LONLAT, mutmMeridianFor, mutmProj, parseProj, utmProj, utmZoneFor, WEB_MERCATOR } from './crs'
 import reference from './reference.json'
 
 /**
@@ -57,6 +57,30 @@ describe('parseProj', () => {
     expect(parseProj('+proj=tmerc +lon_0=9 +ellps=bessel +towgs84=598.1,73.7,418.2').datumWarning).toBeUndefined()
     expect(parseProj('+proj=utm +zone=32 +ellps=GRS80').datumWarning).toBeUndefined()
     expect(parseProj(WEB_MERCATOR).datumWarning).toBeUndefined()
+  })
+})
+
+describe('Nepal MUTM', () => {
+  it('matches pyproj through EPSG:6208 in all three zones', () => {
+    // From tools/nepal-coords/reference.py: pyproj 3.8.0, PROJ 9.8.1, MUTM on EPSG:6207.
+    const cases = [
+      [84, 85.32, 27.71, 630391.974040985, 3066418.734554529],
+      [81, 81.6167, 28.05, 560801.981631, 3103553.586457],
+      [87, 85.324, 27.7172, 334976.25604, 3067637.96194],
+      [81, 80.1816, 28.9631, 420410.550896, 3204862.169173],
+    ] as const
+    for (const [meridian, lon, lat, e, n] of cases) {
+      const [x, y] = parseProj(mutmProj(meridian)).forward(lon, lat)
+      expect(Math.abs(x - e)).toBeLessThan(0.001)
+      expect(Math.abs(y - n)).toBeLessThan(0.001)
+    }
+  })
+
+  it('names itself, needs no datum warning and picks the nearest meridian', () => {
+    const crs = parseProj(mutmProj(84))
+    expect(crs.label).toBe('Nepal MUTM 84° E (EPSG:6208 shift to WGS84)')
+    expect(crs.datumWarning).toBeUndefined()
+    expect([80.1, 82.4, 82.5, 85.4, 85.5, 88.2].map(mutmMeridianFor)).toEqual([81, 81, 84, 84, 87, 87])
   })
 })
 
