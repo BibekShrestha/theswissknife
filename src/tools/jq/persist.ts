@@ -1,5 +1,5 @@
 import { defaultOptions, type Indent, type JqOptions, type NamedArg, type OutputMode, type PositionalArg } from './types'
-import { DEFAULT_EXAMPLE } from './examples'
+import { DEFAULT_EXAMPLE, examples } from './examples'
 
 export interface AppState {
   filter: string
@@ -8,7 +8,14 @@ export interface AppState {
   autoRun: boolean
 }
 
+/** `inputLost`: only the filter and options fitted in storage. */
+export interface SavedState extends AppState {
+  inputLost?: boolean
+}
+
 const STORAGE_KEY = 'jqplay.state.v1'
+/** The user's session from before they edited one opened from a link. */
+const SET_ASIDE_KEY = 'jqplay.before-link.v1'
 
 function b64urlFromBytes(bytes: Uint8Array): string {
   let bin = ''
@@ -123,29 +130,90 @@ export async function encodeShareUrl(state: AppState): Promise<string> {
   return `${location.origin}${location.pathname}#z=${await encodeSharePayload(state)}`
 }
 
-export function loadInitialState(): AppState {
-  // previous session (share links are decoded async in App)
+export function sameState(a: AppState, b: AppState): boolean {
+  return (
+    a.filter === b.filter &&
+    a.input === b.input &&
+    a.autoRun === b.autoRun &&
+    JSON.stringify(a.options) === JSON.stringify(b.options)
+  )
+}
+
+/** False for an untouched example (the sample is one), an example with its input cleared, and an empty session. */
+export function holdsWork({ filter, input, options }: AppState): boolean {
+  if (!input.trim()) return filter.trim() !== '' && !examples.some((ex) => ex.filter === filter)
+  return !examples.some(
+    (ex) =>
+      ex.filter === filter &&
+      ex.input === input &&
+      JSON.stringify({ ...defaultOptions, ...ex.options }) === JSON.stringify(options),
+  )
+}
+
+function readState(key: string): SavedState | null {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY)
-    if (stored) {
-      const st = normalize(JSON.parse(stored))
-      if (st) return st
-    }
+    const raw: unknown = JSON.parse(localStorage.getItem(key) ?? 'null')
+    const st = normalize(raw as Partial<AppState> | null)
+    return st && (raw as SavedState).inputLost === true ? { ...st, inputLost: true } : st
   } catch {
-    // fall through
-  }
-  return {
-    filter: DEFAULT_EXAMPLE.filter,
-    input: DEFAULT_EXAMPLE.input,
-    options: { ...defaultOptions, ...(DEFAULT_EXAMPLE.options ?? {}) },
-    autoRun: true,
+    return null
   }
 }
 
-export function saveState(state: AppState) {
+/** The previous session, or the sample (share links are decoded async in useSession). */
+export function loadInitialState(): SavedState {
+  return (
+    readState(STORAGE_KEY) ?? {
+      filter: DEFAULT_EXAMPLE.filter,
+      input: DEFAULT_EXAMPLE.input,
+      options: { ...defaultOptions, ...(DEFAULT_EXAMPLE.options ?? {}) },
+      autoRun: true,
+    }
+  )
+}
+
+export type SaveResult = 'saved' | 'without-input' | 'failed'
+
+/**
+ * A session too big for storage is saved without its input: leaving the
+ * previous one there would bring it back on reload as if it were current.
+ */
+export function saveState(state: SavedState): SaveResult {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    return 'saved'
   } catch {
-    // storage full or unavailable — not fatal
+    // too large, or storage full or unavailable
+  }
+  try {
+    localStorage.removeItem(STORAGE_KEY)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, input: '', inputLost: true }))
+    return 'without-input'
+  } catch {
+    return 'failed'
+  }
+}
+
+/** Put the saved session out of the way of an edited link's. Moved, not copied: two copies may not fit. */
+export function setAsideSaved() {
+  try {
+    const saved = readState(STORAGE_KEY)
+    if (!saved || !holdsWork(saved)) return
+    localStorage.removeItem(STORAGE_KEY)
+    localStorage.setItem(SET_ASIDE_KEY, JSON.stringify(saved))
+  } catch {
+    // storage unavailable — useSession still has it in memory
+  }
+}
+
+export function loadSetAside(): AppState | null {
+  return readState(SET_ASIDE_KEY)
+}
+
+export function clearSetAside() {
+  try {
+    localStorage.removeItem(SET_ASIDE_KEY)
+  } catch {
+    // storage unavailable
   }
 }

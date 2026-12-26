@@ -18,17 +18,15 @@ const FilterEditor = lazy(() => import('./editor/FilterEditor'))
 
 const FILTER_PLACEHOLDER = '. (jq filter — try .foo, map(select(…)), group_by(…))'
 import { highlightJson } from './highlight'
-import { decodeShareHash, encodeShareUrl, loadInitialState, saveState } from './persist'
-import { defaultOptions, type JqOptions, type RunResult } from './types'
+import { encodeShareUrl } from './persist'
+import { defaultOptions, type RunResult } from './types'
 import { useJq } from './useJq'
-
-const initial = loadInitialState()
+import { useSession } from './useSession'
 
 export default function App() {
-  const [filter, setFilter] = useState(initial.filter)
-  const [input, setInput] = useState(initial.input)
-  const [options, setOptions] = useState<JqOptions>(initial.options)
-  const [autoRun, setAutoRun] = useState(initial.autoRun)
+  const { session, setFilter, setInput, setOptions, setAutoRun, replace, canRestore, restore, saveNote, noteShared } =
+    useSession()
+  const { filter, input, options, autoRun } = session
   // `current` is the latest run (may be a failure); `lastGood` is the most
   // recent successful run, preserved so mid-edit errors don't eat the output.
   const [current, setCurrent] = useState<RunResult | null>(null)
@@ -43,6 +41,7 @@ export default function App() {
   const editorRef = useRef<FilterEditorHandle>(null)
   const mainRef = useRef<HTMLElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
 
   const handleResult = useCallback((r: RunResult) => {
     setCurrent(r)
@@ -50,19 +49,6 @@ export default function App() {
   }, [])
 
   const jq = useJq(handleResult, options.timeoutSec)
-
-  // shared link (#z= gzipped, #s= legacy) — decoded async, wins over storage
-  useEffect(() => {
-    const hash = location.hash
-    if (!hash) return
-    void decodeShareHash(hash).then((st) => {
-      if (!st) return
-      setFilter(st.filter)
-      setInput(st.input)
-      setOptions(st.options)
-      setAutoRun(st.autoRun)
-    })
-  }, [])
 
   // ---- running ----------------------------------------------------------
   const execute = useCallback(() => {
@@ -91,21 +77,17 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [execute])
 
-  // ---- persistence ------------------------------------------------------
-  useEffect(() => {
-    const t = setTimeout(() => saveState({ filter, input, options, autoRun }), 500)
-    return () => clearTimeout(t)
-  }, [filter, input, options, autoRun])
-
+  // ---- sharing ----------------------------------------------------------
   const share = useCallback(async () => {
-    const url = await encodeShareUrl({ filter, input, options, autoRun })
+    const url = await encodeShareUrl(session)
     if (url.length > 30_000) {
       showToast('State too large to share via URL — trim the input')
       return
     }
     history.replaceState(null, '', url)
+    noteShared(session)
     void copy(url, 'Share link')
-  }, [filter, input, options, autoRun, copy, showToast])
+  }, [session, noteShared, copy, showToast])
 
   // ---- filter helpers ---------------------------------------------------
   const insertIntoFilter = useCallback((code: string) => {
@@ -126,15 +108,13 @@ export default function App() {
       })
       return next
     })
-  }, [])
+  }, [setFilter])
 
   const loadExample = useCallback((name: string) => {
     const ex = examples.find((e) => e.name === name)
     if (!ex) return
-    setFilter(ex.filter)
-    setInput(ex.input)
-    setOptions({ ...defaultOptions, ...structuredClone(ex.options ?? {}) })
-  }, [])
+    replace({ filter: ex.filter, input: ex.input, options: { ...defaultOptions, ...structuredClone(ex.options ?? {}) } })
+  }, [replace])
 
   // ---- input pane actions ------------------------------------------------
   const formatInput = useCallback(
@@ -146,13 +126,20 @@ export default function App() {
       else if (result.text === input) showToast(spacing ? 'Already formatted' : 'Already minified')
       else setInput(result.text)
     },
-    [input, showToast],
+    [input, setInput, showToast],
   )
 
   const onPickFile = useCallback((f: File | undefined) => {
     if (!f) return
-    void f.text().then(setInput)
-  }, [])
+    void f.text().then((text) => replace({ input: text }, { own: true }))
+  }, [replace])
+
+  const onRestore = useCallback(() => {
+    restore()
+    showToast('Your filter, input and options are back')
+    // The button usually goes away with the click; don't drop the focus with it.
+    inputRef.current?.focus({ preventScroll: true })
+  }, [restore, showToast])
 
   // ---- split drag --------------------------------------------------------
   const onDividerDown = useCallback((e: React.PointerEvent) => {
@@ -302,7 +289,13 @@ export default function App() {
               {options.nullInput && <em className="pane-note"> — -n: read only via input/inputs</em>}
             </span>
             <span className="pane-meta">{inputBytes.toLocaleString()} B</span>
+            {saveNote && <span className="jq-save-note">{saveNote}</span>}
             <div className="pane-actions">
+              {canRestore && (
+                <button className="jq-restore" onClick={onRestore} title="Bring back the filter, input and options you had before">
+                  <span className="material-symbols-outlined" aria-hidden>undo</span> Restore my input
+                </button>
+              )}
               <button onClick={() => formatInput(2)} title="Pretty-print the JSON — numbers, strings and repeated keys stay exactly as written">
                 Format
               </button>
@@ -313,7 +306,7 @@ export default function App() {
                 <span className="material-symbols-outlined" aria-hidden>folder_open</span>
               </button>
               <button onClick={() => void copy(input, 'Input')} aria-label="Copy"><span className="material-symbols-outlined" aria-hidden>content_copy</span></button>
-              <button onClick={() => setInput('')} aria-label="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
+              <button onClick={() => replace({ input: '' })} aria-label="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
               <input
                 ref={fileRef}
                 type="file"
@@ -326,6 +319,7 @@ export default function App() {
             </div>
           </div>
           <textarea
+            ref={inputRef}
             className="io-area"
             value={input}
             onChange={(e) => setInput(e.target.value)}
