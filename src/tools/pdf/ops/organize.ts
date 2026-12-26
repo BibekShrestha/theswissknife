@@ -9,6 +9,7 @@ import { PDFDocument, degrees } from 'pdf-lib'
 import { loadPdf, PdfInputError } from '../lib/load'
 import { describePages, parsePageGroups, parsePageList } from '../lib/pages'
 import { step } from '../lib/work'
+import { savePdf } from '../lib/parse'
 import { finishMerge, forkDocument, keepPages, mergeInto, readPageLabels, type Label } from '../lib/structure'
 
 export interface NamedBytes {
@@ -48,7 +49,7 @@ export async function mergePdfs(inputs: NamedBytes[], onProgress?: (done: number
   }
   if (merged.getPageCount() === 0) throw new PdfInputError('None of these PDFs has any pages.')
   finishMerge(merged, labels, counts)
-  return { bytes: await merged.save(), notes }
+  return { bytes: await savePdf(merged), notes }
 }
 
 export type SplitMode =
@@ -76,7 +77,7 @@ export async function splitPdf(bytes: Uint8Array, mode: SplitMode): Promise<Name
     // each part is cut from its own copy of the parsed file; the last can use the original
     const part = i === sets.length - 1 ? doc : forkDocument(doc)
     keepPages(part, sets[i])
-    files.push({ name: `split-${i + 1}.pdf`, bytes: await part.save() })
+    files.push({ name: `split-${i + 1}.pdf`, bytes: await savePdf(part) })
   }
   return files
 }
@@ -98,7 +99,7 @@ export async function rotatePdf(bytes: Uint8Array, rotation: Rotation | readonly
     const current = Math.round(page.getRotation().angle / 90) * 90
     page.setRotation(degrees((((current + turns[i]) % 360) + 360) % 360))
   })
-  return doc.save()
+  return savePdf(doc)
 }
 
 /** Links, bookmarks and form fields that only led to removed pages are removed with them. */
@@ -109,7 +110,7 @@ export async function removePages(bytes: Uint8Array, spec: string): Promise<Uint
   const keep = doc.getPageIndices().filter((i) => !remove.has(i))
   if (keep.length === 0) throw new PdfInputError('That would remove every page — a PDF needs at least one.')
   keepPages(doc, keep)
-  return doc.save()
+  return savePdf(doc)
 }
 
 /** The new order must name every page exactly once (ranges such as 5-1 count). */
@@ -126,5 +127,5 @@ export async function reorderPages(bytes: Uint8Array, spec: string): Promise<Uin
     throw new PdfInputError(`The order leaves out page${missing.length === 1 ? '' : 's'} ${describePages(missing)} — list every page once (ranges like ${missing[0] + 1}-${total} work).`)
   }
   keepPages(doc, order)
-  return doc.save()
+  return savePdf(doc)
 }

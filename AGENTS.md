@@ -378,6 +378,11 @@ the precache list built by `scripts/sw-manifest.ts`.
   optionally attachments/JavaScript, garbage-collects, then re-parses its
   output for the "found → remain" counts and byte-compares page content;
   JPEG EXIF inside images is listed, not removed.
+  `FileDropzone` takes 50 MB a file unless the screen passes `maxSize`; Split
+  takes 500 MB, since a file too big for the other tools is what it is for.
+  Parsing and page edits never let pdf-lib pause on `setTimeout` (`parsePdf`,
+  `savePdf`): a worker has nothing to repaint, and at 4 ms a pause a file with
+  a million objects would sit silent past the deadline.
   Page tools never ask for typed page numbers: `components/usePdfDocument.ts`
   opens the chosen file with pdf.js, `components/PageThumb.tsx` draws each
   page small when it nears the screen (one render at a time per document),
@@ -406,6 +411,13 @@ the precache list built by `scripts/sw-manifest.ts`.
   security handler (reads R2–R6: RC4, AES-128, AES-256; Protect writes R6
   AES-256), and every other tool refuses encrypted input rather than writing
   a half-decrypted file.
+  Image to PDF can shrink images first (`lib/shrink.ts`, on the main thread
+  because it needs a canvas): anything longer than the chosen side is redrawn
+  upright on white in halving steps and saved as JPEG, or PNG for a non-JPEG
+  source, whichever takes less room *in the PDF* (pdf-lib re-deflates PNGs, so
+  the file size is no guide) — the original included, since scaling a
+  black-and-white scan can triple it. Images that already fit go in byte for
+  byte. It takes 200 MB an image, so a photo need not be resized elsewhere.
   Fill & Sign (`tools/FillSign.tsx`, screen parts in `fillsign/`, pipeline
   `ops/form.ts` as the `read-form` and `fill-sign` jobs) fills AcroForms and
   stamps pages. Fields (text with multiline/maxLength/comb, checkbox, radio,
