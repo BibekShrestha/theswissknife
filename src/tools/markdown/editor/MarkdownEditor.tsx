@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
-import { EditorState } from '@codemirror/state'
+import { Annotation, EditorState } from '@codemirror/state'
 import { EditorView, keymap, placeholder as cmPlaceholder } from '@codemirror/view'
 import { tags as t } from '@lezer/highlight'
 
@@ -50,6 +50,9 @@ const chrome = EditorView.theme({
   '.cm-placeholder': { color: 'var(--muted)' },
 })
 
+/** The document was set from the `value` prop. */
+const fromValue = Annotation.define<boolean>()
+
 export default function MarkdownEditor({ value, sample, onChange, onScroll, onDropFiles, ref }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
@@ -84,7 +87,9 @@ export default function MarkdownEditor({ value, sample, onChange, onScroll, onDr
           EditorView.updateListener.of((update) => {
             if (!update.docChanged) return
             const text = update.state.doc.toString()
-            if (text !== handlers.current.value) handlers.current.onChange(text)
+            // `value` lags behind quick typing, so only a change from outside is held against it.
+            const outside = update.transactions.some((tr) => tr.annotation(fromValue))
+            if (!outside || text !== handlers.current.value) handlers.current.onChange(text)
           }),
           EditorView.domEventHandlers({
             paste: (_, view) => {
@@ -115,7 +120,7 @@ export default function MarkdownEditor({ value, sample, onChange, onScroll, onDr
   useEffect(() => {
     const view = viewRef.current
     if (view && value !== view.state.doc.toString()) {
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } })
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value }, annotations: fromValue.of(true) })
     }
   }, [value])
 

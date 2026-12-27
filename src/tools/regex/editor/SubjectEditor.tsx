@@ -12,7 +12,7 @@
 
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { EditorSelection, EditorState, StateEffect, StateField, type Range } from '@codemirror/state'
+import { Annotation, EditorSelection, EditorState, StateEffect, StateField, type Range } from '@codemirror/state'
 import {
   Decoration,
   EditorView,
@@ -28,6 +28,7 @@ import { rangesIn, type HighlightRange } from '../highlight'
 import type { MatchSpan } from '../types'
 
 export interface SubjectEditorHandle {
+  focus(): void
   select(from: number, to: number): void
 }
 
@@ -183,6 +184,9 @@ const chrome = EditorView.theme({
   '.cm-tooltip': { border: '1px solid var(--border-strong)', backgroundColor: 'var(--raised)', color: 'var(--text)', borderRadius: 'var(--radius-sm)' },
 })
 
+/** The document was set from the `value` prop. */
+const fromValue = Annotation.define<boolean>()
+
 export default function SubjectEditor({ value, sample, onChange, ranges, matches, onCursor, ref }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
@@ -190,6 +194,7 @@ export default function SubjectEditor({ value, sample, onChange, ranges, matches
   handlers.current = { value, onChange, onCursor }
 
   useImperativeHandle(ref, () => ({
+    focus: () => viewRef.current?.focus(),
     select(from, to) {
       const view = viewRef.current
       if (!view) return
@@ -226,7 +231,9 @@ export default function SubjectEditor({ value, sample, onChange, ranges, matches
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
               const text = update.state.doc.toString()
-              if (text !== handlers.current.value) handlers.current.onChange(text)
+              // `value` lags behind quick typing, so only a change from outside is held against it.
+              const outside = update.transactions.some((tr) => tr.annotation(fromValue))
+              if (!outside || text !== handlers.current.value) handlers.current.onChange(text)
             }
             if (update.selectionSet || update.docChanged) handlers.current.onCursor(update.state.selection.main.head)
           }),
@@ -245,7 +252,7 @@ export default function SubjectEditor({ value, sample, onChange, ranges, matches
   useEffect(() => {
     const view = viewRef.current
     if (view && value !== view.state.doc.toString()) {
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } })
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value }, annotations: fromValue.of(true) })
     }
   }, [value])
 

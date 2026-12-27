@@ -105,3 +105,14 @@ it('keeps a document storage has no room for, and never saves over another tab w
   await mount()
   expect(doc()).toBe('from another tab')
 })
+
+it('reports a change undone before React rendered the first one', async () => {
+  const { EditorView } = await import('@codemirror/view')
+  const view = EditorView.findFromDOM(editor())!
+  const before = doc()
+  await act(async () => {
+    view.dispatch({ changes: { from: 0, insert: 'x' } })
+    view.dispatch({ changes: { from: 0, to: 1 } })
+  })
+  expect(doc()).toBe(before)
+})
