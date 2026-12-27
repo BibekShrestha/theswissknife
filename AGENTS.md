@@ -56,11 +56,16 @@ missing from any of them, including the README table.
     tool's own titles start at `<h2>`), optional `localLabel`, optional
     `beforeSwitcher` (tabs, badges) and `children` (action buttons after the
     spacer).
-  - `useToast.ts`: `{ toast, showToast }` — 4 s toast state.
+  - `useToast.ts`: `{ toast, showToast, dismissToast }` — 4 s toast state.
+    `showToast(message, { label, run })` adds a button and stays 8 s.
   - `Toast.tsx`: render the state as `<Toast message={toast} />`, always
     mounted — a live region created together with its text often goes
     unannounced.
   - `useCopy.ts`: `useCopy(showToast)` — clipboard helper with toast feedback.
+  - `useDraft.ts`: `useDraft(key, initial, incoming?)` — `useState` that
+    survives a visit to another tool; memory only, gone on reload. `incoming`
+    (a share link, a hand-off) wins. Key it by slug; never for secrets. Tests
+    that mount a tool more than once call `clearDrafts()`.
   - `handoff.ts`: `sendTo(slug, { name, text?, bytes?, type? })` hands one
     payload to another tool and navigates there; that tool calls
     `takeHandoff(slug)` on mount (single use, memory only — never the URL or
@@ -79,6 +84,29 @@ missing from any of them, including the README table.
 - **Everything runs client-side.** No network calls with user data, ever —
   the site's promise is "nothing you paste leaves your machine". (`fetch` of a
   local `blob:`/`data:` URL is fine.)
+- **The same job works the same way in every tool:**
+  - *Samples.* Pasting into an untouched sample replaces it; select it in
+    `onPaste` and let the browser paste, so ⌘Z still works. Don't select on
+    focus. Tools made of several number fields start empty, with placeholders.
+  - *Sample and Clear* sit in the input panel's header, not the toolbar:
+    "Sample" as a word, Clear as a close icon with that name. Both, when they
+    replace something the user made, show a toast with Undo that restores
+    everything they changed; editing the input dismisses it, so Undo never
+    overwrites newer work.
+  - *Leaving a tool* keeps its input (`useDraft`) until reload. Never kept: OTP
+    seeds, private keys, tokens, passphrases, HMAC keys, cURL commands and the
+    text being redacted.
+  - *Results* show only for the input that made them.
+  - *Errors* go directly under the field: `role="alert"`, `aria-invalid`,
+    `aria-describedby`.
+  - *Files.* `folder_open` with "Open file" in the input header, and the whole
+    input panel accepts a drop.
+  - *Copy.* The main output's Copy and Download carry text, per-row copies are
+    icons, and a link to the current state is "Copy link".
+  - *Phones.* Input, answer, options, help, in that order; fields 16px
+    (theme.css does this; `--field-fs` for larger), targets at least 40px.
+  - *Number fields* keep what is typed and apply limits on blur or Enter.
+  Older tools don't all do this yet; follow it when you touch one.
 - **Say only what the tool does.** Taglines, README rows and UI copy must match
   shipped behaviour — don't advertise an engine, mode or guard that isn't
   wired up.
