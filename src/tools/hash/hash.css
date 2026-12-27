@@ -126,3 +126,7 @@
   .hash-alg { grid-column: 1 / -1; }
   .hash-pane > header > span { display: none; }
 }
+
+@media (max-width: 620px) {
+  .hash-pane > header > button { min-height: 40px; }
+}

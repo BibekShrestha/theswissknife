@@ -142,3 +142,7 @@
   .diff-unified .diff-row { grid-template-columns: 2.8em 2.8em 1.4em minmax(0, 1fr); }
   .diff-num { padding: 0 4px; }
 }
+
+@media (max-width: 620px) {
+  .diff-pane > header > button { min-height: 40px; }
+}

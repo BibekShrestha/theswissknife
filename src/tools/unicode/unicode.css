@@ -211,3 +211,7 @@
   .uni-results { max-height: calc(100vh - 100px); position: sticky; top: var(--sp-3); }
   .uni-panel { flex: 1; min-height: 0; overflow: auto; }
 }
+
+@media (max-width: 620px) {
+  .uni-pane > header > button { min-height: 40px; }
+}

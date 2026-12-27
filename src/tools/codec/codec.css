@@ -104,3 +104,7 @@
   .codec-swap { justify-self: center; margin: -1px 0; }
   .codec-pane > header > span { display: none; }
 }
+
+@media (max-width: 620px) {
+  .codec-pane > header > button { min-height: 40px; }
+}

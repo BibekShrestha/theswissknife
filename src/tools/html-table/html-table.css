@@ -199,3 +199,7 @@
   .htable-opts { margin-left: 0; }
   .htable-pane > header > span { display: none; }
 }
+
+@media (max-width: 620px) {
+  .htable-pane > header > button { min-height: 40px; }
+}
