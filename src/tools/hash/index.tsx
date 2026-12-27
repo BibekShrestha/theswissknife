@@ -155,6 +155,9 @@ export default function HashTool() {
                 {comparison.status === 'empty' && 'Paste a bare checksum, an AB:CD:… fingerprint or a sha256sum line. Hex is matched case-insensitively.'}
                 {comparison.status === 'invalid' && 'Not hex or Base64.'}
                 {comparison.status === 'none' && (computing ? 'Hashing…' : error ? 'No digests to compare.' : 'No match against any digest below.')}
+                {comparison.status === 'unsupported' && (comparison.usual
+                  ? `${comparison.length} ${comparison.encoding === 'hex' ? 'hex digits' : 'Base64 characters'} is the usual length of ${comparison.usual}, which this tool does not compute, so it cannot be compared here.`
+                  : `${comparison.length} ${comparison.encoding === 'hex' ? 'hex digits' : 'Base64 characters'} is not the length of any digest below, so it cannot be compared. Check that you pasted the whole checksum.`)}
                 {comparison.status === 'match' && `Matches ${comparison.matches.map((m) => `${m.id} (${m.encoding === 'hex' ? 'hex' : 'Base64'})`).join(', ')}`}
               </p>
             </div>

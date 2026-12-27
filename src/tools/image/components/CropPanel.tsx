@@ -13,6 +13,7 @@ import {
 import { measureSvg } from '../lib/decode'
 import type { Size } from '../lib/dimensions'
 import type { Pipeline, QueueItem } from '../useImagePipeline'
+import { NumberField } from './NumberField'
 
 const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 
@@ -135,11 +136,13 @@ export function CropPanel({ pipeline }: { pipeline: Pipeline }) {
               <div className="image-crop-fields">
                 <NumberField
                   label="X"
+                  min={0}
                   value={rect.x}
                   onChange={(x) => commit(moveRect(rect, x - rect.x, 0, natural))}
                 />
                 <NumberField
                   label="Y"
+                  min={0}
                   value={rect.y}
                   onChange={(y) => commit(moveRect(rect, 0, y - rect.y, natural))}
                 />
@@ -302,35 +305,6 @@ function CropStage({
         </div>
       </div>
     </div>
-  )
-}
-
-function NumberField({
-  label,
-  value,
-  onChange,
-}: {
-  label: string
-  value: number
-  onChange: (value: number) => void
-}) {
-  return (
-    <label className="image-field image-field-inline">
-      <span>{label}</span>
-      <span className="image-suffix">
-        <input
-          type="number"
-          min={label === 'X' || label === 'Y' ? 0 : 1}
-          step={1}
-          value={value}
-          onChange={(event) => {
-            const parsed = Number(event.target.value)
-            if (event.target.value.trim() !== '' && Number.isFinite(parsed)) onChange(Math.round(parsed))
-          }}
-        />
-        px
-      </span>
-    </label>
   )
 }
 

@@ -17,6 +17,7 @@ import { explainPattern } from './syntax/explain'
 import { parseRegex } from './syntax/parser'
 import { analyzeBacktracking } from './syntax/redos'
 import type { MatchSpan, RegexOperation, RegexResult, TestsResult } from './types'
+import { blockingFlag } from './unicodeFlag'
 import './regex.css'
 
 const SubjectEditor = lazy(() => import('./editor/SubjectEditor'))
@@ -33,7 +34,8 @@ const FLAG_INFO: Record<string, string> = {
 }
 
 const SAMPLE = 'The Swiss Knife — local by design ✓\nFor more info, visit https://theswissknife.com'
-const SAMPLE_STATE = { pattern: '(?<word>\\p{Lu}\\p{Ll}+)', flags: 'gu', replacement: '[$<word>]' }
+// No u flag: it refuses everyday patterns such as foo\-bar.
+const SAMPLE_STATE = { pattern: '(?<word>[A-Z][a-z]+)', flags: 'g', replacement: '[$<word>]' }
 
 type Tab = 'matches' | 'output' | 'tests' | 'explain' | 'js'
 
@@ -80,6 +82,7 @@ export default function RegexTool() {
   const copy = useCopy(showToast)
   const runnerRef = useRef<ReturnType<typeof createRegexRunner>>(null)
   const testsRunnerRef = useRef<ReturnType<typeof createTestsRunner>>(null)
+  const patternRef = useRef<HTMLInputElement>(null)
   const editorRef = useRef<SubjectEditorHandle>(null)
   const nextCaseId = useRef(1)
 
@@ -152,6 +155,7 @@ export default function RegexTool() {
   }, [casesKey, pattern, flags, cases])
 
   const parsed = useMemo(() => parseRegex(pattern, flags), [pattern, flags])
+  const blocking = useMemo(() => (parsed.ok ? null : blockingFlag(pattern, flags)), [parsed, pattern, flags])
   const tree = useMemo(() => (parsed.ok ? explainPattern(pattern, parsed.pattern, flags) : null), [parsed, pattern, flags])
   // Linear and capped (redos.ts WORK_BUDGET), so it can stay on the main thread.
   const backtracking = useMemo(() => (parsed.ok ? analyzeBacktracking(pattern, parsed.pattern, flags) : null), [parsed, pattern, flags])
@@ -231,6 +235,7 @@ export default function RegexTool() {
           <div className="regex-pattern-row">
             <span className="regex-slash" aria-hidden>/</span>
             <input
+              ref={patternRef}
               type="text"
               value={pattern}
               onChange={(event) => setPattern(event.target.value)}
@@ -270,6 +275,12 @@ export default function RegexTool() {
             <div className="regex-error" role="alert">
               <strong>The engine rejects this:</strong> {engineError}
               {!parsed.ok && <ErrorPointer pattern={pattern} index={parsed.error.index} message={parsed.error.message} />}
+              {blocking && (
+                <p className="regex-flag-hint">
+                  Valid without the {blocking.flag} flag{blocking.needed && ', but parts of it would then mean something else'}.{' '}
+                  <button className="regex-link" onClick={() => { toggleFlag(blocking.flag); patternRef.current?.focus() }}>Turn off {blocking.flag}</button>
+                </p>
+              )}
             </div>
           ) : timedOut ? (
             <div className="regex-error" role="alert">{current.error}</div>

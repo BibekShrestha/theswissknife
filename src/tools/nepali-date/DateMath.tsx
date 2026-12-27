@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   asciiDigits, dayToAd, dayToBs, isoDate, LAST_DAY, longAd, longBs, nepaliBs, weekday, WEEKDAYS, bsToDay,
 } from './calendar'
@@ -19,24 +20,30 @@ const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word
 const MAX_AMOUNT: Record<Unit, number> = { days: 100000, weeks: 10000, months: 1200, years: 100 }
 
 export function DateMath({ state, set, copy }: Props) {
+  const [fromValid, setFromValid] = useState(true)
+  const [toValid, setToValid] = useState(true)
+  const [baseValid, setBaseValid] = useState(true)
+  const pairValid = fromValid && toValid
+  const inWords = (n: number) => longBs(dayToBs(n)!)
   return (
     <div className="ndate-math">
       <section className="ndate-card" aria-labelledby="ndate-between-title">
         <h2 id="ndate-between-title">Days between two dates</h2>
         <div className="ndate-pair">
-          <DateField label="From" value={state.from} onChange={(from) => set({ from })} />
+          <DateField label="From" value={state.from} onChange={(from) => set({ from })} onValid={setFromValid} />
           <button type="button" className="ndate-swap" aria-label="Swap the two dates" title="Swap"
             onClick={() => set({ from: state.to, to: state.from })}>
             <span className="material-symbols-outlined" aria-hidden>swap_horiz</span>
           </button>
-          <DateField label="To" value={state.to} onChange={(to) => set({ to })} />
+          <DateField label="To" value={state.to} onChange={(to) => set({ to })} onValid={setToValid} />
         </div>
-        <Between from={state.from} to={state.to} copy={copy} />
+        <Between from={state.from} to={state.to} valid={pairValid} copy={copy} />
+        {!pairValid && <p className="ndate-note">Still counting {inWords(state.from)} to {inWords(state.to)}, not the dates typed above.</p>}
       </section>
 
       <section className="ndate-card" aria-labelledby="ndate-add-title">
         <h2 id="ndate-add-title">Add or subtract a period</h2>
-        <DateField label="Start" value={state.base} onChange={(base) => set({ base })} />
+        <DateField label="Start" value={state.base} onChange={(base) => set({ base })} onValid={setBaseValid} />
         <div className="ndate-add-row">
           <div className="ndate-seg" role="radiogroup" aria-label="Operation">
             <button type="button" role="radio" aria-checked={state.op === 'add'} className={state.op === 'add' ? 'on' : ''} onClick={() => set({ op: 'add' })}>+ Add</button>
@@ -48,7 +55,8 @@ export function DateMath({ state, set, copy }: Props) {
             {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
           </select>
         </div>
-        <Added state={state} copy={copy} />
+        <Added state={state} valid={baseValid} copy={copy} />
+        {!baseValid && <p className="ndate-note">Still counting from {inWords(state.base)}, not the date typed above.</p>}
       </section>
 
       <section className="ndate-help" aria-label="How the counting works">
@@ -73,7 +81,7 @@ export function DateMath({ state, set, copy }: Props) {
   )
 }
 
-function Between({ from, to, copy }: { from: number; to: number; copy: Copy }) {
+function Between({ from, to, valid, copy }: { from: number; to: number; valid: boolean; copy: Copy }) {
   const s = span(from, to)!
   const abs = Math.abs(s.days)
   const breakdown = [plural(s.years, 'year'), plural(s.months, 'month'), plural(s.restDays, 'day')].filter((t) => !t.startsWith('0 ')).join(', ') || '0 days'
@@ -85,7 +93,7 @@ function Between({ from, to, copy }: { from: number; to: number; copy: Copy }) {
     { label: 'Without Saturdays', value: (abs - s.saturdays).toLocaleString('en-US') },
   ]
   return (
-    <div className="ndate-results" aria-live="polite">
+    <div className={`ndate-results${valid ? '' : ' ndate-old'}`} aria-live="polite">
       <div className="ndate-stats">
         {stats.map((stat) => (
           <div key={stat.label} className="ndate-stat"><span className="ndate-label">{stat.label}</span><strong>{stat.value}</strong></div>
@@ -93,7 +101,7 @@ function Between({ from, to, copy }: { from: number; to: number; copy: Copy }) {
       </div>
       <p className="ndate-line">
         <span>In the BS calendar: <strong>{breakdown}</strong>{s.days < 0 ? ' (the second date is earlier)' : ''}</span>
-        <button type="button" onClick={() => void copy(String(s.days), 'Day count')} aria-label="Copy the day count" title="Copy">
+        <button type="button" disabled={!valid} onClick={() => void copy(String(s.days), 'Day count')} aria-label="Copy the day count" title="Copy">
           <span className="material-symbols-outlined" aria-hidden>content_copy</span>
         </button>
       </p>
@@ -104,7 +112,7 @@ function Between({ from, to, copy }: { from: number; to: number; copy: Copy }) {
   )
 }
 
-function Added({ state, copy }: { state: State; copy: Copy }) {
+function Added({ state, valid, copy }: { state: State; valid: boolean; copy: Copy }) {
   const text = asciiDigits(state.amount).trim()
   if (!/^\d+$/.test(text)) return <p className="ndate-error" role="alert">Enter a whole number.</p>
   const amount = Number(text)
@@ -134,7 +142,7 @@ function Added({ state, copy }: { state: State; copy: Copy }) {
   const day = WEEKDAYS[weekday(result)]
   const dayOne = state.op === 'add' && (state.unit === 'days' || state.unit === 'weeks') && amount > 0 ? result - 1 : null
   return (
-    <div className="ndate-results" aria-live="polite">
+    <div className={`ndate-results${valid ? '' : ' ndate-old'}`} aria-live="polite">
       <dl className="ndate-facts">
         <div>
           <dt>BS</dt>
@@ -142,7 +150,7 @@ function Added({ state, copy }: { state: State; copy: Copy }) {
             {bs ? (
               <>
                 <span>{day.en}, {longBs(bs)} · {isoDate(bs)}</span>
-                <button type="button" onClick={() => void copy(isoDate(bs), 'BS date')} aria-label="Copy the BS date" title="Copy">
+                <button type="button" disabled={!valid} onClick={() => void copy(isoDate(bs), 'BS date')} aria-label="Copy the BS date" title="Copy">
                   <span className="material-symbols-outlined" aria-hidden>content_copy</span>
                 </button>
               </>
@@ -156,7 +164,7 @@ function Added({ state, copy }: { state: State; copy: Copy }) {
           <dt>AD</dt>
           <dd>
             <span>{day.en}, {longAd(ad)} · {isoDate(ad)}</span>
-            <button type="button" onClick={() => void copy(isoDate(ad), 'AD date')} aria-label="Copy the AD date" title="Copy">
+            <button type="button" disabled={!valid} onClick={() => void copy(isoDate(ad), 'AD date')} aria-label="Copy the AD date" title="Copy">
               <span className="material-symbols-outlined" aria-hidden>content_copy</span>
             </button>
           </dd>

@@ -3,7 +3,7 @@ import { ToolHeader } from '../../shell/ToolHeader'
 import { Toast } from '../../shell/Toast'
 import { useToast } from '../../shell/useToast'
 import { INSUNITS, sniff, type Direction, type DxfUnit, type Summary } from './convert'
-import { CrsError, LONLAT, parseProj, UNITS, utmProj, WEB_MERCATOR } from './proj/crs'
+import { CrsError, LONLAT, MUTM_MERIDIANS, mutmMeridianFor, mutmProj, parseProj, UNITS, utmProj, utmZoneFor, WEB_MERCATOR, type MutmMeridian } from './proj/crs'
 import { createConvertRunner, type Job, type RunOutcome } from './runner'
 import { SAMPLE_KML, SAMPLE_NAME } from './sample'
 import './kml.css'
@@ -18,13 +18,14 @@ interface LoadedFile {
   direction: Direction
 }
 
-type CrsMode = 'auto' | 'local' | 'utm' | 'lonlat' | 'webmerc' | 'custom' | 'none'
+type CrsMode = 'auto' | 'local' | 'utm' | 'mutm' | 'lonlat' | 'webmerc' | 'custom' | 'none'
 
 const CRS_MODES: { id: CrsMode; label: string; kml: boolean; dxf: boolean }[] = [
   { id: 'auto', label: 'UTM — zone from the data', kml: true, dxf: false },
   { id: 'local', label: 'Local grid — true ground distances', kml: true, dxf: false },
   { id: 'none', label: 'Choose…', kml: false, dxf: true },
   { id: 'utm', label: 'UTM — pick the zone', kml: true, dxf: true },
+  { id: 'mutm', label: 'Nepal MUTM — 81°, 84° or 87° E', kml: true, dxf: true },
   { id: 'lonlat', label: 'Longitude / latitude (degrees)', kml: true, dxf: true },
   { id: 'webmerc', label: 'Web Mercator (EPSG:3857)', kml: true, dxf: true },
   { id: 'custom', label: 'Other — PROJ string', kml: true, dxf: true },
@@ -40,17 +41,30 @@ function formatBytes(n: number) {
 
 let nextFileId = 0
 
-function crsString(mode: CrsMode, zone: number, south: boolean, custom: string): string {
+/** The coordinate system chosen; '' while something still has to be picked. */
+function crsString(direction: Direction, mode: CrsMode, zone: string | null, south: boolean, meridian: MutmMeridian | null, custom: string): string {
   switch (mode) {
     case 'auto': return 'utm-auto'
     case 'local': return 'local-tm'
-    case 'utm': return utmProj(zone, south)
+    case 'utm':
+      if (zone === null) return direction === 'kml-to-dxf' ? 'utm-auto' : ''
+      return validZone(zone) ? utmProj(Number(zone), south) : ''
+    case 'mutm':
+      if (meridian === null) return direction === 'kml-to-dxf' ? 'mutm-auto' : ''
+      return mutmProj(meridian)
     case 'lonlat': return LONLAT
     case 'webmerc': return WEB_MERCATOR
     case 'custom': return custom.trim()
     case 'none': return ''
   }
 }
+
+/** '' when the string can't be read. */
+function projLabel(proj: string) {
+  try { return parseProj(proj).label } catch { return '' }
+}
+
+const validZone = (text: string) => /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= 60
 
 function Preview({ summary }: { summary: Summary }) {
   const { preview } = summary
@@ -77,9 +91,15 @@ export default function KmlTool() {
   const [file, setFile] = useState<LoadedFile | null>(null)
   const [dragging, setDragging] = useState(false)
   const [mode, setMode] = useState<CrsMode>('auto')
-  const [zone, setZone] = useState(32)
+  // null until the user sets one: a KML then uses the zone of its data, and a
+  // DXF, which can't say where it is, waits.
+  const [zone, setZone] = useState<string | null>(null)
   const [south, setSouth] = useState(false)
+  const [meridian, setMeridian] = useState<MutmMeridian | null>(null)
+  const [dataAt, setDataAt] = useState<{ lon: number; lat: number } | null>(null)
   const [custom, setCustom] = useState('')
+  /** The PROJ string is the open file's own comment, not the user's pick, so it says nothing about the next file. */
+  const [crsFromFile, setCrsFromFile] = useState(false)
   const [units, setUnits] = useState('auto')
   const [dxfUnits, setDxfUnits] = useState<DxfUnit>('crs')
   const [altitude, setAltitude] = useState(false)
@@ -101,9 +121,13 @@ export default function KmlTool() {
 
   const direction = file?.direction ?? 'kml-to-dxf'
   const deferredCustom = useDeferredValue(custom)
-  const crs = crsString(mode, zone, south, mode === 'custom' ? deferredCustom : custom)
+  const crs = crsString(direction, mode, zone, south, meridian, mode === 'custom' ? deferredCustom : custom)
+  const fromData = direction === 'kml-to-dxf' ? dataAt : null
+  const shownZone = zone ?? (fromData ? String(utmZoneFor(fromData.lon, fromData.lat)) : '')
+  const shownSouth = zone === null && fromData ? fromData.lat < 0 : south
+  const shownMeridian = meridian ?? (fromData ? mutmMeridianFor(fromData.lon) : null)
   const crsCheck = useMemo(() => {
-    if (!crs || crs === 'utm-auto' || crs === 'local-tm') return { error: '', label: '', unitLabel: crs ? 'metres' : '' }
+    if (!crs || crs === 'utm-auto' || crs === 'mutm-auto' || crs === 'local-tm') return { error: '', label: '', unitLabel: crs ? 'metres' : '' }
     try {
       const parsed = parseProj(crs)
       return { error: '', label: parsed.label, unitLabel: parsed.unitLabel }
@@ -112,14 +136,14 @@ export default function KmlTool() {
     }
   }, [crs])
 
-  // An empty PROJ field is a prompt, not an error; KML can't be projected without one.
-  const waitingForProj = mode === 'custom' && !crs
+  // An empty field is a prompt, not an error; KML can't be projected without a grid.
+  const waitingFor = crs || mode === 'none' ? '' : mode === 'utm' ? 'Enter a UTM zone from 1 to 60' : mode === 'mutm' ? 'Pick the MUTM central meridian' : 'Paste a PROJ string'
   const job: Job | null = useMemo(() => {
-    if (!file || crsCheck.error || (waitingForProj && file.direction === 'kml-to-dxf')) return null
+    if (!file || crsCheck.error || (waitingFor && file.direction === 'kml-to-dxf')) return null
     return file.direction === 'kml-to-dxf'
       ? { direction: 'kml-to-dxf', options: { crs, units: dxfUnits, altitude, labels, folders } }
       : { direction: 'dxf-to-kml', options: { crs, units, altitude, polygons, texts, includeHidden, kmz } }
-  }, [file, crs, crsCheck.error, waitingForProj, altitude, labels, folders, units, dxfUnits, polygons, texts, includeHidden, kmz])
+  }, [file, crs, crsCheck.error, waitingFor, altitude, labels, folders, units, dxfUnits, polygons, texts, includeHidden, kmz])
   const jobKey = file && job ? `${file.id}|${JSON.stringify(job)}` : ''
 
   useEffect(() => {
@@ -136,26 +160,43 @@ export default function KmlTool() {
   const result = current && 'result' in current ? current.result : null
   const summary = result?.ok ? result.summary : null
 
+  const applyFileCrs = (proj: string) => {
+    setMode('custom')
+    setCustom(proj)
+    setCrsFromFile(true)
+  }
+
   // A CRS comment this tool wrote is trusted outright; a degrees guess waits for a click.
+  const fileCrs = summary?.suggestion && summary.suggestion.proj !== LONLAT ? summary.suggestion.proj : ''
   useEffect(() => {
-    const suggestion = summary?.suggestion
-    if (summary?.needsCrs && suggestion && suggestion.proj !== LONLAT) {
-      setMode('custom')
-      setCustom(suggestion.proj)
-    }
+    if (mode === 'none' && summary?.needsCrs && fileCrs) applyFileCrs(fileCrs)
+  }, [summary, mode, fileCrs])
+  // With a grid already picked, a file that names another one is pointed out instead.
+  const otherCrs = fileCrs && crs && crs !== fileCrs ? projLabel(fileCrs) : ''
+
+  useEffect(() => {
+    if (summary?.center) setDataAt(summary.center)
   }, [summary])
+
+  const resetZone = () => { setZone(null); setSouth(false); setMeridian(null) }
 
   const load = (name: string, bytes: Uint8Array<ArrayBuffer>) => {
     const kind = sniff(bytes, name)
     if (typeof kind !== 'string') { showToast(kind.error); return }
     setFile({ id: ++nextFileId, name, size: bytes.length, bytes, direction: kind })
     setOutcome(null)
+    setDataAt(null)
+    // Files of one kind opened one after another keep the zone picked for them.
+    const keepZone = !file || file.direction === kind
+    if (!keepZone) resetZone()
     if (kind === 'dxf-to-kml') {
-      setMode((m) => (m === 'auto' || m === 'local' ? 'none' : m))
+      const unset = crsFromFile || (mode === 'utm' ? !(keepZone && zone) : mode === 'mutm' ? !(keepZone && meridian) : mode === 'custom' ? !custom.trim() : mode === 'auto' || mode === 'local')
+      if (unset) setMode('none')
       setUnits('auto')
     } else {
-      setMode((m) => (m === 'none' ? 'auto' : m))
+      setMode((m) => (m === 'none' || crsFromFile ? 'auto' : m))
     }
+    if (crsFromFile) { setCustom(''); setCrsFromFile(false) }
   }
 
   const openFile = async (picked: File | undefined) => {
@@ -187,6 +228,7 @@ export default function KmlTool() {
   }
 
   const fileUnits = summary?.insunits !== undefined ? INSUNITS[summary.insunits] : undefined
+  const landsAt = summary?.output && summary.facts.find(([k]) => k === 'Area (lat, lon)')?.[1]
   const modes = CRS_MODES.filter((m) => (direction === 'kml-to-dxf' ? m.kml : m.dxf))
 
   return (
@@ -211,7 +253,7 @@ export default function KmlTool() {
                     <span>{formatBytes(file.size)} · read in this browser, not uploaded</span>
                   </div>
                   <button onClick={() => fileRef.current?.click()}>Change</button>
-                  <button onClick={() => { setFile(null); setOutcome(null) }} aria-label="Close file" title="Close file"><span className="material-symbols-outlined" aria-hidden>close</span></button>
+                  <button onClick={() => { setFile(null); setOutcome(null); setDataAt(null); resetZone() }} aria-label="Close file" title="Close file"><span className="material-symbols-outlined" aria-hidden>close</span></button>
                 </div>
               ) : (
                 <div className="kml-empty">
@@ -238,7 +280,7 @@ export default function KmlTool() {
               </p>
               <label className="kml-field">
                 <span>Projection</span>
-                <select value={mode} onChange={(event) => setMode(event.target.value as CrsMode)} aria-label="Projection">
+                <select value={mode} onChange={(event) => { setMode(event.target.value as CrsMode); setCrsFromFile(false) }} aria-label="Projection">
                   {modes.map((m) => <option key={m.id} value={m.id} disabled={m.id === 'none'}>{m.label}</option>)}
                 </select>
               </label>
@@ -246,18 +288,38 @@ export default function KmlTool() {
                 <div className="kml-row">
                   <label className="kml-field kml-narrow">
                     <span>Zone</span>
-                    <input type="number" min={1} max={60} aria-label="UTM zone" value={zone} onChange={(event) => setZone(Math.min(60, Math.max(1, Math.round(Number(event.target.value)) || 1)))} />
+                    <input
+                      inputMode="numeric"
+                      autoComplete="off"
+                      maxLength={2}
+                      aria-label="UTM zone"
+                      placeholder="1–60"
+                      value={shownZone}
+                      aria-invalid={Boolean(zone && !validZone(zone))}
+                      onChange={(event) => { setZone(event.target.value.trim()); setSouth(shownSouth) }}
+                    />
                   </label>
                   <div className="kml-seg" role="group" aria-label="Hemisphere">
-                    <button className={!south ? 'on' : ''} aria-pressed={!south} onClick={() => setSouth(false)}>North</button>
-                    <button className={south ? 'on' : ''} aria-pressed={south} onClick={() => setSouth(true)}>South</button>
+                    <button className={!shownSouth ? 'on' : ''} aria-pressed={!shownSouth} onClick={() => { setZone(shownZone || null); setSouth(false) }}>North</button>
+                    <button className={shownSouth ? 'on' : ''} aria-pressed={shownSouth} onClick={() => { setZone(shownZone || null); setSouth(true) }}>South</button>
                   </div>
+                </div>
+              )}
+              {mode === 'mutm' && (
+                <div className="kml-field">
+                  <span>Central meridian</span>
+                  <div className="kml-seg" role="group" aria-label="MUTM central meridian">
+                    {MUTM_MERIDIANS.map((m) => (
+                      <button key={m} className={shownMeridian === m ? 'on' : ''} aria-pressed={shownMeridian === m} onClick={() => setMeridian(m)}>{m}° E</button>
+                    ))}
+                  </div>
+                  <small>Nepal’s Survey Department grid: Everest 1830, scale 0.9999, moved to WGS84 with EPSG:6208 (accurate to about 0.3 m).</small>
                 </div>
               )}
               {mode === 'custom' && (
                 <label className="kml-field">
                   <span>PROJ string</span>
-                  <textarea value={custom} onChange={(event) => setCustom(event.target.value)} rows={3} spellCheck={false} aria-label="PROJ string" placeholder="+proj=tmerc +lat_0=0 +lon_0=84 +k=0.9999 +x_0=500000 +y_0=0 +ellps=evrst30 +towgs84=… +units=m" aria-invalid={Boolean(crsCheck.error)} />
+                  <textarea value={custom} onChange={(event) => { setCustom(event.target.value); setCrsFromFile(false) }} rows={3} spellCheck={false} aria-label="PROJ string" placeholder="+proj=tmerc +lat_0=0 +lon_0=84 +k=0.9999 +x_0=500000 +y_0=0 +ellps=evrst30 +towgs84=… +units=m" aria-invalid={Boolean(crsCheck.error)} />
                   <small>Supports longlat, utm, tmerc, lcc and merc with +towgs84 datum shifts. epsg.io lists the PROJ string for most EPSG codes (Export → PROJ.4).</small>
                 </label>
               )}
@@ -268,7 +330,14 @@ export default function KmlTool() {
                   <button onClick={() => setMode('lonlat')}>Use longitude / latitude</button>
                 </div>
               )}
+              {otherCrs && (
+                <div className="kml-suggest">
+                  <p>This file says it was drawn in {otherCrs}, not the grid chosen here.</p>
+                  <button onClick={() => applyFileCrs(fileCrs)}>Use the file’s grid</button>
+                </div>
+              )}
               {(summary?.crs || crsCheck.label) && <p className="kml-crs"><span>Using</span> {summary?.crs?.label ?? crsCheck.label}</p>}
+              {direction === 'dxf-to-kml' && landsAt && <p className="kml-crs"><span>Lands at</span> {landsAt} (lat, lon)</p>}
               {direction === 'dxf-to-kml' && mode !== 'lonlat' && (
                 <label className="kml-field">
                   <span>Drawing units</span>
@@ -332,12 +401,12 @@ export default function KmlTool() {
             {!file && <p className="kml-placeholder">Open a file to see its outline, what was converted and the download.</p>}
             {busy && <p className="kml-placeholder" role="status">Converting…</p>}
             {file && crsCheck.error && <p className="kml-placeholder">Fix the coordinate system to convert.</p>}
-            {file && waitingForProj && file.direction === 'kml-to-dxf' && <p className="kml-placeholder">Paste a PROJ string to convert.</p>}
+            {file && waitingFor && file.direction === 'kml-to-dxf' && <p className="kml-placeholder">{waitingFor} to convert.</p>}
             {current && 'stopped' in current && <p className="kml-error" role="alert">Stopped after {current.timeoutMs / 1000} s — the file is too large or too complex to convert here.</p>}
             {result && !result.ok && <p className="kml-error" role="alert">{result.error}</p>}
             {summary && (
               <>
-                {summary.needsCrs && <p className="kml-suggest-line" role="status">Choose the drawing’s coordinate system to write the KML.</p>}
+                {summary.needsCrs && <p className="kml-suggest-line" role="status">{waitingFor || 'Choose the drawing’s coordinate system'} to write the KML.</p>}
                 <Preview summary={summary} />
                 <dl className="kml-facts">
                   {summary.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}

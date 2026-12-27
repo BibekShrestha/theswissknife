@@ -22,7 +22,7 @@ export interface State {
   lengthUnit: LengthUnit
 }
 
-export const DEFAULTS: State = { mode: 'hill', values: ['0', '4', '2', '1'], unit: 'm2', plot: EMPTY_PLOT, lengthUnit: 'ft' }
+export const DEFAULTS: State = { mode: 'hill', values: ['', '', '', ''], unit: 'm2', plot: EMPTY_PLOT, lengthUnit: 'ft' }
 
 /** The plot a fresh "Sketch a plot" starts with: a rectangle with square corners. */
 export const START_PLOT = template(4)

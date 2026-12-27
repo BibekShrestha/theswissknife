@@ -65,6 +65,8 @@
 .ncoord-error ul, .ncoord-warn ul { margin: 0; padding-left: 18px; }
 .ncoord-error p { margin: 4px 0 0; }
 .ncoord-warn { background: var(--warn-bg); border-left: 3px solid var(--warn); font-size: var(--fs-md); margin: 0; padding: var(--sp-2) 10px; }
+.ncoord-mismatch { align-items: center; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
+.ncoord-mismatch p { flex: 1; margin: 0; min-width: 200px; }
 .ncoord-placeholder { color: var(--muted); margin: 0; padding: var(--sp-5) 0; text-align: center; }
 
 .ncoord-cards { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }

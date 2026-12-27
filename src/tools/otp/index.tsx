@@ -6,6 +6,7 @@ import { useToast } from '../../shell/useToast'
 import { Detail } from './Detail'
 import { DEFAULT_SETTINGS, entryTitle, pruneState, toEntries, type Entry, type ManualSettings } from './entries'
 import { groupCode, useCodes, useKey, useNow } from './hooks'
+import { limited, NumberField } from './NumberField'
 import { ALGORITHMS, totpCounter } from './otp'
 import { createScanner } from './scan/scan'
 import { batchStatus, parseField, parseScanned, type Source } from './sources'
@@ -34,6 +35,8 @@ const EXAMPLES: { label: string; text: string }[] = [
   },
 ]
 
+const MAX_PERIOD = 86400
+
 export default function OtpTool() {
   const { toast, showToast } = useToast()
   const copy = useCopy(showToast)
@@ -41,6 +44,7 @@ export default function OtpTool() {
   const [reveal, setReveal] = useState(false)
   const [scans, setScans] = useState<Scan[]>([])
   const [settings, setSettings] = useState<ManualSettings>(DEFAULT_SETTINGS)
+  const [periodDraft, setPeriodDraft] = useState<string | null>(null)
   const [counters, setCounters] = useState<Record<string, bigint>>({})
   const [selected, setSelected] = useState<string | null>(null)
   const [window, setWindow] = useState(1)
@@ -71,6 +75,11 @@ export default function OtpTool() {
   const hasManual = entries.some((e) => e.manual)
 
   const active = entries.find((e) => e.id === selected && e.account) ?? entries.find((e) => e.account)
+  // A period still being typed: the pasted secrets' codes wait for it, rather
+  // than show ones made with the old period beside the new number.
+  const periodWaits = settings.type === 'totp' && periodDraft !== null && periodDraft !== String(settings.period)
+  const nextPeriod = periodDraft === null ? null : limited(periodDraft, 1, MAX_PERIOD)
+  const activeWaits = periodWaits && !!active?.manual
   const counterOf = (e: Entry) => counters[e.id] ?? e.account?.counter ?? 0n
 
   const addFiles = useCallback((files: File[]) => {
@@ -204,7 +213,7 @@ export default function OtpTool() {
             </div>
           ))}
 
-          {hasManual && <Settings settings={settings} onChange={setSettings} />}
+          {hasManual && <Settings settings={settings} onChange={setSettings} periodDraft={periodDraft} onPeriodDraft={setPeriodDraft} />}
 
           {entries.length > 1 && (
             <section className="otp-panel" aria-labelledby="otp-accounts-title">
@@ -212,7 +221,7 @@ export default function OtpTool() {
               <ul className="otp-accounts">
                 {entries.map((e) => (
                   <li key={e.id}>
-                    <EntryCard entry={e} now={now} counter={counterOf(e)} selected={e === active} onSelect={() => setSelected(e.id)} />
+                    <EntryCard entry={e} now={now} counter={counterOf(e)} waiting={periodWaits && e.manual} selected={e === active} onSelect={() => setSelected(e.id)} />
                   </li>
                 ))}
               </ul>
@@ -233,12 +242,17 @@ export default function OtpTool() {
         </div>
 
         <div className="otp-content">
-          {active && active.notes.length > 0 && (
+          {active && !activeWaits && active.notes.length > 0 && (
             <ul className="otp-notes" aria-label="Notes about this account">
               {active.notes.map((n) => <li key={n}>{n}</li>)}
             </ul>
           )}
-          {active?.account ? (
+          {activeWaits ? (
+            <section className="otp-placeholder" aria-label="Codes">
+              <span className="material-symbols-outlined" aria-hidden>password</span>
+              <p>{nextPeriod === null ? 'Type a period in seconds to see the codes.' : `Press Enter in the Period field, or leave it, to see codes for ${nextPeriod} s.`}</p>
+            </section>
+          ) : active?.account ? (
             <Detail
               key={active.id}
               entry={active}
@@ -266,7 +280,14 @@ export default function OtpTool() {
 
 const listNumbers = (n: number[]) => (n.length === 1 ? `QR ${n[0]}` : `QR ${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`)
 
-function Settings({ settings, onChange }: { settings: ManualSettings; onChange: (s: ManualSettings) => void }) {
+interface SettingsProps {
+  settings: ManualSettings
+  onChange: (s: ManualSettings) => void
+  periodDraft: string | null
+  onPeriodDraft: (draft: string | null) => void
+}
+
+function Settings({ settings, onChange, periodDraft, onPeriodDraft }: SettingsProps) {
   const set = (patch: Partial<ManualSettings>) => onChange({ ...settings, ...patch })
   return (
     <section className="otp-panel otp-settings" aria-labelledby="otp-settings-title">
@@ -276,10 +297,7 @@ function Settings({ settings, onChange }: { settings: ManualSettings; onChange: 
         <Segmented label="Algorithm" value={settings.algorithm} options={ALGORITHMS.map((a) => [a, a])} onPick={(algorithm) => set({ algorithm })} />
         <Segmented label="Digits" value={settings.digits} options={[[6, '6'], [7, '7'], [8, '8']]} onPick={(digits) => set({ digits })} />
         {settings.type === 'totp' && (
-          <label className="otp-inline">
-            <span className="otp-label">Period (s)</span>
-            <input type="number" min={1} max={86400} value={settings.period} onChange={(e) => set({ period: Math.min(86400, Math.max(1, Math.round(Number(e.target.value)) || 1)) })} />
-          </label>
+          <NumberField label="Period (s)" value={settings.period} min={1} max={MAX_PERIOD} onChange={(period) => set({ period })} draft={periodDraft} onDraft={onPeriodDraft} />
         )}
       </div>
       <p className="otp-hint">A bare secret carries no parameters; most services use TOTP, SHA1, 6 digits, 30 s.</p>
@@ -300,7 +318,7 @@ function Segmented<T extends string | number>({ label, value, options, onPick }:
   )
 }
 
-function EntryCard({ entry, now, counter, selected, onSelect }: { entry: Entry; now: number; counter: bigint; selected: boolean; onSelect: () => void }) {
+function EntryCard({ entry, now, counter, waiting, selected, onSelect }: { entry: Entry; now: number; counter: bigint; waiting: boolean; selected: boolean; onSelect: () => void }) {
   const account = entry.account
   const key = useKey(account)
   const c = account ? (account.type === 'totp' ? totpCounter(now, account.period) : counter) : 0n
@@ -315,7 +333,7 @@ function EntryCard({ entry, now, counter, selected, onSelect }: { entry: Entry; 
         {account?.type === 'hotp' && ` · counter ${counter}`}
         {' · '}{entry.origin}
       </span>
-      {account ? <span className="otp-account-code">{code ? groupCode(code) : '…'}</span> : <span className="otp-account-problem">{entry.problem}</span>}
+      {account ? <span className="otp-account-code">{code && !waiting ? groupCode(code) : '…'}</span> : <span className="otp-account-problem">{entry.problem}</span>}
     </button>
   )
 }

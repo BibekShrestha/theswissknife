@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatDms } from './angle'
-import { convertRows, MAX_LINES, parseBatch, splitLine, toCsv } from './batch'
+import { convertRows, detectInput, MAX_LINES, parseBatch, splitLine, toCsv } from './batch'
 import { fromGrid, toGrid } from './mutm'
 
 describe('splitLine', () => {
@@ -96,6 +96,25 @@ describe('parseBatch, latitude/longitude input', () => {
       'Latitude was expected first, but the letters say longitude',
       'Both values name the same axis (N/S or E/W)',
     ])
+  })
+})
+
+describe('detectInput', () => {
+  it('tells latitude/longitude from MUTM, with ids, headers, either order and DMS', () => {
+    expect(detectInput('KTM,27.7056,85.3147')).toBe('geo')
+    expect(detectInput('id,lon,lat\n1,85.3147,27.7056,1300')).toBe('geo')
+    expect(detectInput(`PKR\t28°12'34.6"N\t83°59'08.2"E`)).toBe('geo')
+    expect(detectInput('51.5N,0.1W')).toBe('geo')
+    expect(detectInput('Point,Easting,Northing\nBM1,630391.974,3066418.735,1337.2')).toBe('grid')
+    expect(detectInput('3066418.735 630391.974')).toBe('grid')
+    expect(detectInput('२७.७०५६,८५.३१४७')).toBe('geo')
+  })
+
+  it('goes with the most lines, and says nothing when it cannot tell', () => {
+    expect(detectInput('27.7,85.3\n630391,3066418\n630392,3066419')).toBe('grid')
+    expect(detectInput('27.7,85.3\n630391,3066418')).toBeNull()
+    expect(detectInput('P1,12,13\nhello')).toBeNull()
+    expect(detectInput('')).toBeNull()
   })
 })
 

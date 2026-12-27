@@ -552,6 +552,16 @@
   outline-offset: -2px;
 }
 
+/* "Nothing is hidden yet" is shown here, so it has to be readable */
+.redact-output:placeholder-shown {
+  word-break: normal;
+}
+
+.redact-output::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 /* the last finished sweep, shown while a newer one runs — not copyable */
 .redact-output.stale {
   opacity: 0.6;
