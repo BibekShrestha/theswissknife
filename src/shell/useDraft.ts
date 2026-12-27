@@ -55,7 +55,8 @@ export const markShown = (url?: string) => history.replaceState({ ...history.sta
  * For drafts that are also the tool's URL fragment. A link opened or pasted
  * wins over them. An entry this tab has already shown may be older than the
  * edits, so it is read again only while there are none. `linked` is the
- * fragment to start from; call `show` with the state's fragment from an effect.
+ * fragment to start from; call `show` with the state's fragment from an effect,
+ * and with anything the fragment had no room for, so that editing it counts.
  */
 export function useFragment(slug: string, isLink: (hash: string) => boolean, onLink: (hash: string) => void) {
   const [linked] = useState(() => (isLink(location.hash) && !(wasShown() && edited.has(slug)) ? location.hash : undefined))
@@ -68,9 +69,9 @@ export function useFragment(slug: string, isLink: (hash: string) => boolean, onL
 
   // A new `show` after each read, so the caller's effect runs even if the state came out the same.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const show = useCallback((fragment: string) => {
-    from.current ??= fragment
-    if (fragment !== from.current) edited.add(slug)
+  const show = useCallback((fragment: string, omitted = '') => {
+    from.current ??= fragment + omitted
+    if (fragment + omitted !== from.current) edited.add(slug)
     shown.current = fragment
     if (location.hash !== fragment || !wasShown()) markShown(fragment)
   }, [slug, reads])

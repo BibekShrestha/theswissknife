@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
-import { useDraft } from '../../shell/useDraft'
+import { useDraft, useFragment } from '../../shell/useDraft'
 import { Toast } from '../../shell/Toast'
 import { useToast } from '../../shell/useToast'
 import {
@@ -9,7 +9,7 @@ import {
   parseCount, planSplitByCount, planSplitByPrefix, rangeOfAny, rangeToCidrs, sizeOf, subnetAt, subnetPage, summarise, toNet,
 } from './cidr'
 import { type Addr, type Family, binaryGroups, bitsOf, expandIPv6, formatAddr, formatIPv4, labelBits, reverseName, reverseZone } from './ip'
-import { DEFAULTS, type State, type Tab, readFragment, writeFragment } from './share'
+import { DEFAULTS, LIST_MAX, type State, type Tab, readFragment, writeFragment } from './share'
 import { blocksWithin, classify, embedded, summaryTag } from './special'
 import './cidr.css'
 
@@ -48,10 +48,15 @@ const rangeText = (range: Range) => `${addrText(range.family, range.start)} – 
 const plural = (n: bigint | number, one: string, many = `${one}s`) => (n === 1n || n === 1 ? one : many)
 
 export default function CidrTool() {
+  const { linked, show } = useFragment('cidr', (hash) => hash.startsWith('#t='), (hash) => {
+    const next = readFragment(hash, state)
+    // Back can't bring a list back that was too long for its address.
+    if (next.entries !== state.entries && state.entries.length > LIST_MAX) showToast('Link opened', { label: 'Undo', run: () => setState(state) })
+    else if (writeFragment({ ...state, tab: next.tab }).hash !== writeFragment(next).hash) dismissToast()
+    setState(next)
+  })
   // A link carries one tab, so it is read over the draft: the other tabs keep theirs.
-  const [draft, setDraft] = useDraft<State>('cidr', DEFAULTS)
-  const [state, setState] = useState<State>(() => readFragment(window.location.hash, draft))
-  useEffect(() => setDraft(state), [state, setDraft])
+  const [state, setState] = useDraft<State>('cidr', DEFAULTS, linked === undefined ? undefined : (kept) => readFragment(linked, kept))
   const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
   const set: SetField = (key, value, replacing) => {
@@ -61,26 +66,13 @@ export default function CidrTool() {
     else dismissToast()
   }
 
-  useEffect(() => {
-    const onHash = () => {
-      const { hash } = window.location
-      if (!hash.startsWith('#t=')) return
-      dismissToast()
-      setState((prev) => readFragment(hash, prev))
-    }
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
-  }, [dismissToast])
-
   // At phone widths the tab strip scrolls on its own; keep the open tab in view.
   useEffect(() => {
     document.getElementById(`cidr-tab-${state.tab}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [state.tab])
 
   const fragment = useMemo(() => writeFragment(state), [state])
-  useEffect(() => {
-    if (window.location.hash !== fragment.hash) window.history.replaceState(window.history.state, '', fragment.hash)
-  }, [fragment])
+  useEffect(() => show(fragment.hash, fragment.omitted ? state.entries : ''), [show, fragment, state.entries])
 
   const copyLink = () => {
     void copy(window.location.href, 'Link')
