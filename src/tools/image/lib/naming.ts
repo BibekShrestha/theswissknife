@@ -43,6 +43,18 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
+/** What the result row says about a size target, or null when it cost no pixels. */
+export function targetWarning(
+  output: { targetMet: boolean | null; shrunk: boolean; width: number; height: number; bytes: number },
+  targetKB: number,
+): string | null {
+  const size = `${output.width} × ${output.height} px`
+  if (output.targetMet === false) {
+    return `Could not reach ${targetKB} KB — ${formatBytes(output.bytes)}${output.shrunk ? ` at ${size}` : ''} was the smallest`
+  }
+  return output.shrunk ? `Shrunk to ${size} to reach ${targetKB} KB` : null
+}
+
 /** "4000 × 3000 → crop 1200 × 1200 → 600 × 600 px", leaving out steps that changed nothing. */
 export function sizeLabel(result: {
   sourceWidth: number

@@ -33,6 +33,7 @@ beforeAll(() => {
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   })) as unknown as typeof window.matchMedia
+  window.scrollTo = () => undefined // jsdom only logs that it has none
   document.head.innerHTML = '<link rel="canonical" href="https://theswissknife.com/" />'
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
 })

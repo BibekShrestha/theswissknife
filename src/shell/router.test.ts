@@ -1,8 +1,8 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, expect, it } from 'vitest'
-import { currentPath } from './router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { currentPath, navigate } from './router'
 
 const at = (path: string) => {
   history.replaceState(null, '', path)
@@ -11,8 +11,8 @@ const at = (path: string) => {
 
 describe('route changes', () => {
   it('drop a handed-off payload once the user leaves its target', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined) // jsdom has none
     const { sendTo, takeHandoff } = await import('./handoff')
-    const { navigate } = await import('./router')
     sendTo('sqlite', { name: 'x.csv', text: 'secret' })
     navigate('/jq')
     navigate('/sqlite')
@@ -20,6 +20,37 @@ describe('route changes', () => {
 
     sendTo('sqlite', { name: 'x.csv', text: 'secret' })
     expect(takeHandoff('sqlite')).toEqual({ name: 'x.csv', text: 'secret' })
+  })
+})
+
+describe('scroll position', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('starts a new route at the top, without the smooth scroll', () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+    at('/jq')
+    navigate('/curl')
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: 'instant' })
+  })
+
+  it('stays put when the route does not change', () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+    at('/jq#z=state')
+    navigate('/jq')
+    navigate('/jq/#z=other')
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('leaves Back to the browser', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+    at('/jq')
+    navigate('/curl')
+    scrollTo.mockClear()
+    const popped = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+    history.back()
+    await popped
+    expect(currentPath()).toBe('jq')
+    expect(scrollTo).not.toHaveBeenCalled()
   })
 })
 

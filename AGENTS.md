@@ -260,7 +260,10 @@ the precache list built by `scripts/sw-manifest.ts`.
   `regex.worker.ts` via `runner.ts`, which terminates the worker after
   `REGEX_TIMEOUT_MS` and spawns a fresh one, so catastrophic backtracking costs
   an error message, not a frozen tab. Nothing user-supplied runs on the main
-  thread. `syntax/parser.ts` is a hand-written ES2025 parser (Annex B, modifiers,
+  thread. The lab starts with `g` alone: `u` refuses everyday escapes such as
+  `\-`, and `unicodeFlag.ts` offers to turn off a `u`/`v` that is all a
+  pattern fails on.
+  `syntax/parser.ts` is a hand-written ES2025 parser (Annex B, modifiers,
   duplicate named groups, v-flag class sets); its validity is fuzzed against
   the engine in `parser.test.ts`, so keep that test green when touching it —
   only `\p{…}` names are looked up by compiling `\p{Name}` alone. It feeds the
@@ -465,7 +468,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   canvas draw, then resize applies to the kept area; SVG is rasterised at
   the scale that makes the kept area come out at the output size. The
   picture is an aria-hidden pointer shortcut — the X/Y/W/H fields are the
-  control. `gif/` is a hand-written GIF89a encoder (median cut,
+  control; they keep what is typed and apply it on Enter or blur. A size
+  target that cost pixels (`shrunk` in `lib/job.ts`) is a warning on the row.
+  `gif/` is a hand-written GIF89a encoder (median cut,
   Floyd–Steinberg, LZW) because browsers cannot encode GIF — it is
   dynamically imported so it only loads when GIF output is picked, and its
   tests decode what it writes. SVG is input-only and rasterises on the main
@@ -628,7 +633,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   no period field, so exports are 30 s). QR images go through ZXing-C++ in
   `scan/scan.worker.ts` (same `locateFile` override as the QR tool, copied —
   not imported) under a deadline; re-import QR codes are drawn from `uqr`'s
-  matrix as one SVG path. Secrets are hidden until revealed and nothing is
+  matrix as one SVG path. While a period is being typed the pasted secret's
+  codes are hidden until Enter or blur applies it, never made from half a
+  number. Secrets are hidden until revealed and nothing is
   persisted — no storage, no URL fragment.
 - `tools/curl/` — cURL converter. `tokenize.ts` is a hand-written, linear
   word splitter for bash (quotes, `$'…'` with UTF-8 byte escapes read as

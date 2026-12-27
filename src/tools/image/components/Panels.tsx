@@ -1,4 +1,4 @@
-import { formatInfo, OUT_FORMATS, type FormatChoice } from '../lib/formats'
+import { formatInfo, OUT_FORMATS, scaleOnlyFormats, type FormatChoice } from '../lib/formats'
 import { CropPanel } from './CropPanel'
 import type { PanelId } from '../lib/screens'
 import type { Pipeline } from '../useImagePipeline'
@@ -256,7 +256,10 @@ function ResizePanel({ pipeline }: { pipeline: Pipeline }) {
 
 function TargetPanel({ pipeline }: { pipeline: Pipeline }) {
   const { options, setOption } = pipeline
-  const lossless = options.format === 'png' || options.format === 'gif'
+  const scaleOnly = scaleOnlyFormats(
+    options.format,
+    pipeline.items.filter((item) => item.status !== 'rejected').map((item) => item.source),
+  )
 
   return (
     <section className="image-panel" aria-labelledby="image-panel-target">
@@ -295,9 +298,10 @@ function TargetPanel({ pipeline }: { pipeline: Pipeline }) {
             The quality dial is searched first, then the pixel size, keeping the largest result that
             still fits. Each file reports how many passes it took.
           </p>
-          {lossless && (
+          {scaleOnly.length > 0 && (
             <p className="image-note image-note-warn">
-              {options.format === 'png' ? 'PNG' : 'GIF'} has no quality setting, so the only way
+              {scaleOnly.map((format) => format.label).join(' and ')}{' '}
+              {scaleOnly.length > 1 ? 'have' : 'has'} no quality setting, so the only way
               down is scaling. Pick WebP or JPEG if you need a small file at full size.
             </p>
           )}

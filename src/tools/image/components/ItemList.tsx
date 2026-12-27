@@ -94,14 +94,17 @@ export function ItemList({ pipeline }: { pipeline: Pipeline }) {
               </p>
 
               {item.error && <p className="image-item-error">{item.error}</p>}
-              {item.result?.warnings.map((warning) => (
-                <p key={warning} className="image-item-warning">
-                  <span className="material-symbols-outlined" aria-hidden>
-                    info
-                  </span>
-                  {warning}
-                </p>
-              ))}
+              {item.result?.warnings.map((warning) => {
+                const strong = warning === item.result?.targetWarning
+                return (
+                  <p key={warning} className={`image-item-warning${strong ? ' image-item-warning-strong' : ''}`}>
+                    <span className="material-symbols-outlined" aria-hidden>
+                      {strong ? 'warning' : 'info'}
+                    </span>
+                    {warning}
+                  </p>
+                )
+              })}
             </div>
 
             <div className="image-item-actions">

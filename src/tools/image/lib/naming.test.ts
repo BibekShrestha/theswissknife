@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { baseName, formatBytes, outputName, sizeLabel, uniqueNames } from './naming'
+import { baseName, formatBytes, outputName, sizeLabel, targetWarning, uniqueNames } from './naming'
 
 describe('baseName', () => {
   it('drops the extension and any directory prefix', () => {
@@ -86,5 +86,23 @@ describe('sizeLabel', () => {
     expect(sizeLabel({ ...base, crop, width: 600, height: 600 })).toBe(
       '4000 × 3000 → crop 1200 × 1200 → 600 × 600 px',
     )
+  })
+})
+
+describe('targetWarning', () => {
+  const output = { targetMet: true, shrunk: true, width: 945, height: 591, bytes: 190_000 }
+
+  it('gives the new size when the target cost pixels', () => {
+    expect(targetWarning(output, 200)).toBe('Shrunk to 945 × 591 px to reach 200 KB')
+  })
+
+  it('is silent when quality alone was enough, or no target was set', () => {
+    expect(targetWarning({ ...output, shrunk: false }, 200)).toBeNull()
+    expect(targetWarning({ ...output, shrunk: false, targetMet: null }, 200)).toBeNull()
+  })
+
+  it('names the smallest result when the target was out of reach', () => {
+    expect(targetWarning({ ...output, targetMet: false, width: 160, height: 100, bytes: 20_480 }, 5))
+      .toBe('Could not reach 5 KB — 20.0 KB at 160 × 100 px was the smallest')
   })
 })

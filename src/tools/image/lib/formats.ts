@@ -73,3 +73,12 @@ export function resolveFormat(choice: FormatChoice, source: InFormat): OutFormat
   if (choice !== 'keep') return choice
   return BY_ID.has(source as OutFormat) ? (source as OutFormat) : 'png'
 }
+
+/**
+ * The formats this queue will be written in that have no quality dial, so a
+ * size target can only shrink them. An explicit choice counts with an empty queue.
+ */
+export function scaleOnlyFormats(choice: FormatChoice, sources: InFormat[]): FormatInfo[] {
+  const written = new Set(choice === 'keep' ? sources.map((source) => resolveFormat(choice, source)) : [choice])
+  return OUT_FORMATS.filter((format) => !format.quality && written.has(format.id))
+}

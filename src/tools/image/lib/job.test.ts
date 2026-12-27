@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NO_CROP, type CropSpec } from './crop'
 import { DEFAULT_RESIZE, type ResizeSpec } from './dimensions'
 import { runJob, type JobOptions } from './job'
@@ -44,6 +44,7 @@ beforeEach(() => {
   ;(globalThis as { OffscreenCanvas?: unknown }).OffscreenCanvas = FakeCanvas
 })
 afterEach(() => {
+  vi.restoreAllMocks()
   ;(globalThis as { OffscreenCanvas?: unknown }).OffscreenCanvas = original
 })
 
@@ -56,6 +57,29 @@ const options = (crop: CropSpec, resize: Partial<ResizeSpec> = {}): JobOptions =
   targetBytes: null,
   matte: null,
   gif: { maxColors: 256, dither: false },
+})
+
+describe('runJob size target', () => {
+  // about 2 bytes a pixel whatever the quality, like a PNG
+  const byArea = function (this: FakeCanvas, { type }: { type: string }) {
+    return Promise.resolve(new Blob([new Uint8Array(this.width * this.height * 2)], { type }))
+  }
+  const small = { width: 200, height: 100 } as ImageBitmap
+
+  it('says when meeting the target cost pixels', async () => {
+    vi.spyOn(FakeCanvas.prototype, 'convertToBlob').mockImplementation(byArea)
+    const out = await runJob(small, { ...options(NO_CROP), targetBytes: 10_000 })
+    expect(out.targetMet).toBe(true)
+    expect(out.width).toBeLessThan(200)
+    expect(out.shrunk).toBe(true)
+  })
+
+  it('does not count the resize that was asked for', async () => {
+    vi.spyOn(FakeCanvas.prototype, 'convertToBlob').mockImplementation(byArea)
+    const out = await runJob(small, { ...options(NO_CROP, { mode: 'percent', percent: 50 }), targetBytes: 10_000 })
+    expect([out.width, out.height]).toEqual([100, 50])
+    expect(out.shrunk).toBe(false)
+  })
 })
 
 describe('runJob crop', () => {

@@ -40,6 +40,8 @@ export interface JobOutput {
   attempts: number
   /** null when no target was set. */
   targetMet: boolean | null
+  /** The size target was chased by dropping pixels, below the size asked for. */
+  shrunk: boolean
   upscaled: boolean
   clamped: boolean
 }
@@ -86,6 +88,7 @@ export async function runJob(bitmap: ImageBitmap, options: JobOptions): Promise<
       quality: options.quality,
       attempts: 1,
       targetMet: null,
+      shrunk: false,
     }
   }
 
@@ -103,6 +106,7 @@ export async function runJob(bitmap: ImageBitmap, options: JobOptions): Promise<
     quality: search.params.quality,
     attempts: search.attempts,
     targetMet: search.met,
+    shrunk: search.best.width < wanted.width || search.best.height < wanted.height,
   }
 }
 

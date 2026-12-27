@@ -32,7 +32,7 @@ import {
   type OutFormat,
 } from './lib/formats'
 import { runJob, type JobOptions, type JobOutput, type WorkerRequest, type WorkerResponse } from './lib/job'
-import { formatBytes, outputName, uniqueNames, ZIP_NAME } from './lib/naming'
+import { formatBytes, outputName, targetWarning, uniqueNames, ZIP_NAME } from './lib/naming'
 
 export const MAX_FILES = 30
 export const MAX_FILE_BYTES = 30 * 1024 * 1024
@@ -80,6 +80,8 @@ export interface ItemResult {
   quality: number
   attempts: number
   targetMet: boolean | null
+  /** The first of `warnings` when the size target cost pixels or was missed. */
+  targetWarning: string | null
   warnings: string[]
 }
 
@@ -374,11 +376,9 @@ export function useImagePipeline(defaults?: Partial<PipelineOptions>) {
 
       if (output.upscaled) warnings.push('Enlarged past the original size')
       if (output.clamped) warnings.push('Scaled back to stay inside the browser canvas limit')
-      if (output.targetMet === false) {
-        warnings.push(
-          `Could not reach ${options.targetKB} KB — ${formatBytes(output.blob.size)} was the smallest`,
-        )
-      }
+      // first: the compare window has room for one warning, and this one matters most
+      const aboutTarget = targetWarning({ ...output, bytes: output.blob.size }, options.targetKB)
+      if (aboutTarget) warnings.unshift(aboutTarget)
 
       return {
         name: outputName(item.file.name, info.ext),
@@ -394,6 +394,7 @@ export function useImagePipeline(defaults?: Partial<PipelineOptions>) {
         quality: output.quality,
         attempts: output.attempts,
         targetMet: output.targetMet,
+        targetWarning: aboutTarget,
         warnings,
       }
     },

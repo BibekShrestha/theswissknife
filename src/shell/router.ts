@@ -45,7 +45,11 @@ export function usePath(): string {
 export function navigate(to: string) {
   // pushState treats an empty url as "keep the current one", so the landing
   // page — BASE + '/' — has to be spelled out when BASE is '' (dev, apex site).
+  const from = currentPath()
   history.pushState(null, '', `${BASE}${to}` || '/')
+  // A new page starts at the top, at once ('instant': theme.css scrolls smoothly).
+  // Back and Forward don't come through here, so the browser restores theirs.
+  if (currentPath() !== from) scrollTo({ top: 0, behavior: 'instant' })
   emit()
 }
 

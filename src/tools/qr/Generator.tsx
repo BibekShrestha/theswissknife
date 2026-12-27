@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { NumberField } from './NumberField'
 import { Panel } from './panel'
 import { useCopy } from '../../shell/useCopy'
 import { BATCH_LIMIT, parseBatch } from './batch'
@@ -112,6 +113,7 @@ const FORMS: Record<Exclude<PresetId, 'text'>, FieldDef[]> = {
 
 const MIME: Record<Format, string> = { png: 'image/png', svg: 'image/svg+xml', jpeg: 'image/jpeg', webp: 'image/webp' }
 const PREVIEW_PX = 720
+const PRESET_PX = [256, 512, 1024, 2048, 4096]
 
 type Scan = { state: 'unsupported' | 'idle' | 'checking' | 'ok' | 'unreadable' } | { state: 'mismatch'; got: string }
 
@@ -164,6 +166,10 @@ export default function Generator({ showToast, load }: { showToast: (message: st
   const [busy, setBusy] = useState(false)
   const [scan, setScan] = useState<Scan>({ state: 'idle' })
   const [showSecret, setShowSecret] = useState(false)
+  /** Custom… was picked; a remembered size that isn't a preset shows the px box without it. */
+  const [customPx, setCustomPx] = useState(false)
+  const showPx = customPx || !PRESET_PX.includes(settings.px)
+  const pxRef = useRef<HTMLInputElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const copy = useCopy(showToast)
 
@@ -185,6 +191,13 @@ export default function Generator({ showToast, load }: { showToast: (message: st
   useEffect(() => {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)) } catch { /* private mode: settings just won't stick */ }
   }, [settings])
+
+  // Picking Custom… goes straight to the box it opens, ready to type over.
+  useEffect(() => {
+    if (!customPx) return
+    pxRef.current?.focus()
+    pxRef.current?.select()
+  }, [customPx])
 
   const built = useMemo(() => buildPayload(preset, fields[preset]), [preset, fields])
   const size = dataSize(built.payload)
@@ -410,10 +423,7 @@ export default function Generator({ showToast, load }: { showToast: (message: st
               <Segmented label="Error correction" value={enc.ecc} onChange={(v: Ecc) => setEnc({ ecc: v })} options={ECC_LEVELS.map((l) => [l.id, l.label])} />
               <label className="qr-check"><input type="checkbox" checked={enc.boostEcc} onChange={(e) => setEnc({ boostEcc: e.target.checked })} /> Boost to the highest level that fits the same size</label>
               <div className="qr-inline">
-                <label className="qr-field qr-narrow">
-                  <span>Min version</span>
-                  <input type="number" min={1} max={40} value={enc.minVersion} onChange={(e) => setEnc({ minVersion: Math.min(40, Math.max(1, Number(e.target.value) || 1)) })} />
-                </label>
+                <NumberField label="Min version" value={enc.minVersion} min={1} max={40} onChange={(minVersion) => setEnc({ minVersion })} />
                 <label className="qr-field qr-narrow">
                   <span>Mask</span>
                   <select value={enc.maskPattern} onChange={(e) => setEnc({ maskPattern: Number(e.target.value) })}>
@@ -425,7 +435,7 @@ export default function Generator({ showToast, load }: { showToast: (message: st
             </Group>
           </div>
           <div className="qr-reset-all">
-            <button className="qr-link" onClick={() => { setSettings(DEFAULTS); setLogo(null) }}>Reset all customisation</button>
+            <button className="qr-link" onClick={() => { setSettings(DEFAULTS); setCustomPx(false); setLogo(null) }}>Reset all customisation</button>
           </div>
         </Panel>
       </div>
@@ -485,15 +495,18 @@ export default function Generator({ showToast, load }: { showToast: (message: st
             </label>
             <label className="qr-field">
               <span>Size</span>
-              <select value={[256, 512, 1024, 2048, 4096].includes(settings.px) ? settings.px : 'custom'} onChange={(e) => e.target.value !== 'custom' && update({ px: Number(e.target.value) })}>
-                {[256, 512, 1024, 2048, 4096].map((px) => <option key={px} value={px}>{px} px</option>)}
+              <select
+                value={showPx ? 'custom' : settings.px}
+                onChange={(e) => {
+                  setCustomPx(e.target.value === 'custom')
+                  if (e.target.value !== 'custom') update({ px: Number(e.target.value) })
+                }}
+              >
+                {PRESET_PX.map((px) => <option key={px} value={px}>{px} px</option>)}
                 <option value="custom">Custom…</option>
               </select>
             </label>
-            <label className="qr-field qr-narrow">
-              <span>px</span>
-              <input type="number" min={64} max={8192} value={settings.px} onChange={(e) => update({ px: Math.min(8192, Math.max(64, Number(e.target.value) || 64)) })} aria-label="Exact size in pixels" />
-            </label>
+            {showPx && <NumberField label="px" ariaLabel="Exact size in pixels" value={settings.px} min={64} max={8192} onChange={(px) => update({ px })} inputRef={pxRef} />}
           </div>
           {mode === 'single' ? (
             <>
