@@ -155,5 +155,7 @@
   .convert-controls p { margin-left: 0; }
   .convert-panes { grid-template-columns: 1fr; grid-template-rows: minmax(280px, auto) 36px minmax(280px, auto); }
   .convert-pane textarea { min-height: 240px; }
+  .convert-detect, .convert-meta { display: none; }
+  .convert-meta + button { margin-left: auto; }
   .convert-swap { justify-self: center; margin: -1px 0; transform: rotate(90deg); }
 }

@@ -1,7 +1,8 @@
-import { useDeferredValue, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useMemo, useRef } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
+import { useDraft } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import { convert, formatLabel, formats, type ConvertError, type Format, type InputFormat } from './convert'
 import './convert.css'
@@ -47,13 +48,13 @@ function ErrorExcerpt({ text, error }: { text: string; error: ConvertError }) {
 }
 
 export default function ConvertTool() {
-  const [input, setInput] = useState(SAMPLE)
-  const [from, setFrom] = useState<InputFormat>('auto')
-  const [to, setTo] = useState<Format>('json')
-  const [indent, setIndent] = useState<2 | 4>(2)
-  const [sortKeys, setSortKeys] = useState(false)
+  const [input, setInput] = useDraft('convert.input', SAMPLE)
+  const [from, setFrom] = useDraft<InputFormat>('convert.from', 'auto')
+  const [to, setTo] = useDraft<Format>('convert.to', 'json')
+  const [indent, setIndent] = useDraft<2 | 4>('convert.indent', 2)
+  const [sortKeys, setSortKeys] = useDraft('convert.sortKeys', false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
 
   const deferred = useDeferredValue(input)
@@ -75,9 +76,17 @@ export default function ConvertTool() {
 
   const swap = () => {
     if (result.error || !result.output) return
+    dismissToast()
     setInput(result.output)
     setFrom(to)
     setTo(result.format ?? (from === 'auto' ? 'json' : from))
+  }
+
+  const replaceInput = (message: string, next: string, nextFrom: InputFormat) => {
+    setInput(next)
+    setFrom(nextFrom)
+    if (input && input !== SAMPLE) showToast(message, { label: 'Undo', run: () => { setInput(input); setFrom(from) } })
+    else dismissToast()
   }
 
   const download = () => {
@@ -97,9 +106,7 @@ export default function ConvertTool() {
       <ToolHeader
         brand={<><span className="material-symbols-outlined" aria-hidden>sync_alt</span> YAML · JSON · TOML</>}
         localLabel="local conversion"
-      >
-        <button onClick={() => { setInput(SAMPLE); setFrom('auto') }} aria-label="Reset to sample" title="Reset to sample"><span className="material-symbols-outlined">auto_fix_high</span></button>
-      </ToolHeader>
+      />
 
       <main id="main-content" className="convert-main">
         <section className="convert-controls" aria-label="Output settings">
@@ -122,15 +129,16 @@ export default function ConvertTool() {
           <article className={`convert-pane${inputError ? ' has-error' : ''}`}>
             <header>
               <div><span className="convert-step">01</span><strong>Input</strong></div>
-              <select value={from} onChange={(event) => setFrom(event.target.value as InputFormat)} aria-label="Input format">
+              <select value={from} onChange={(event) => { dismissToast(); setFrom(event.target.value as InputFormat) }} aria-label="Input format">
                 <option value="auto">Auto-detect</option>
                 {formats.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
               </select>
               {detectLabel && <span className={`convert-detect${result.guessed ? ' guessed' : ''}`}>{detectLabel}</span>}
               <span className="convert-meta">{input.split('\n').length.toLocaleString()} lines</span>
-              <button onClick={() => setInput('')} disabled={!input} aria-label="Clear input" title="Clear"><span className="material-symbols-outlined">close</span></button>
+              <button onClick={() => replaceInput('Sample loaded', SAMPLE, 'auto')} disabled={input === SAMPLE && from === 'auto'}>Sample</button>
+              <button onClick={() => replaceInput('Input cleared', '', from)} disabled={!input} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
             </header>
-            <textarea ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)} spellCheck={false} aria-label="Input document" placeholder="Paste JSON, YAML or TOML" aria-invalid={Boolean(inputError)} />
+            <textarea ref={inputRef} value={input} onChange={(event) => { dismissToast(); setInput(event.target.value) }} onPaste={(event) => { if (input === SAMPLE) event.currentTarget.select() }} spellCheck={false} aria-label="Input document" placeholder="Paste JSON, YAML or TOML" aria-invalid={Boolean(inputError)} />
             {inputError && (
               <div className="convert-error" role="alert">
                 <div className="convert-error-head">
