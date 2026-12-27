@@ -210,7 +210,22 @@ const QUERIES: Record<string, string | string[]> = {
   'make image smaller': 'image',
   'query a csv with sql': ['sqlite', 'csv'], // SQLite runs it, the CSV viewer sends it there
   'read qr code from screenshot': 'qr',
+  // "convert" names a tool that knows no CSV; it must not outweigh the formats.
+  'convert csv to json': 'csv',
+  'convert json to csv': ['jq', 'sqlite'],
+  'csv to json converter': 'csv',
+  convert: 'convert',
+  'days between two dates': 'dates',
 }
+
+/** Complete matches: none of these may say "No exact match". */
+const EXACT = ['convert csv to json', 'convert json to csv', 'csv to json converter', 'convert', 'days between two dates', 'one time password generator', 'text to qr image', 'pdf to text']
+
+/** Jobs no tool does, though some tool has all their words: only ever the closest tools. */
+const NOT_OFFERED = [
+  'password generator', 'generate password', 'generate passwords', 'password generator online', 'image to text', 'convert image to text',
+  'image to text converter', 'text from image', 'extract text from images', 'scan text from image', 'jpg to text', 'png to text',
+]
 
 const wrong = (first: (query: string) => string | undefined) =>
   Object.entries(QUERIES).flatMap(([query, want]) => {
@@ -296,6 +311,20 @@ describe('a query no tool has every word of', () => {
     typeAll('kubernetes')
     expect(notes()).toEqual(['', '', ''])
     typeAll('')
+  })
+
+  it('is not said of a tool that does the job', () => {
+    for (const query of EXACT) {
+      typeAll(query)
+      expect(notes(), query).toEqual([expect.stringMatching(/^Enter opens /), '', ''])
+    }
+  })
+
+  it('is said of jobs no tool does, even when one has all the words', () => {
+    for (const query of NOT_OFFERED) {
+      typeAll(query)
+      expect(notes(), query).toEqual([expect.stringMatching(/^No exact match\. /), 'No exact match. Closest tools:', 'No exact match. Closest tools:'])
+    }
   })
 })
 

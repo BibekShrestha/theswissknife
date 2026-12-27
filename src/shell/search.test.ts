@@ -150,7 +150,7 @@ describe('suggestForPath', () => {
       register signup sign-up sign-in profile dashboard help faq docs documentation documents download blog news home index.html
       sitemap.xml robots.txt feed phone event events secret hosts email verify-email verification code calendar map maps location
       links logo.png join network schedule test license export preview form data status security pricing cart checkout landing
-      timeline careers team en fr de static/js/main.js .env oauth/token link-checker password-generator password-checker
+      timeline careers team en fr de static/js/main.js .env oauth/token link-checker password-generator generate-password password-checker
     `.trim().split(/\s+/)
     expect(paths.filter((path) => slugs(path).length).map((path) => `${path}: ${slugs(path)}`)).toEqual([])
   })

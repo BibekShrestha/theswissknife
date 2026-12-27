@@ -33,7 +33,8 @@ row). To add one:
    in `src/shell/tool-copy.ts`, keyed by slug, and an everyday query or two to
    `src/shell/search-queries.test.tsx`. Keywords are what people type that the
    name doesn't say, only for things the tool really does, most important
-   first; a listed phrase ("json to csv") lifts the tool for that query. Both
+   first; a listed phrase ("json to csv") lifts the tool for that query. A job
+   the tool doesn't do but has all the words for goes in `notOffered` there. Both
    are kept out of the registry because the registry ships in the entry chunk;
    the search loads them lazily.
 4. Add a row to the tool table in `README.md` — `| <name> | [/<slug>](https://theswissknife.com/<slug>) | … |`,
@@ -254,7 +255,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   an earlier word beats a later one. Two neighbours also count as one word, in
   the query ("x.509", "base 64") and in ours ("qrcode"), so don't list such
   spellings. When no tool has every word, those with the most in their name and
-  keywords are returned as `partial`, and each filter says "No exact match".
+  keywords are returned as `partial`, and each filter says "No exact match"; so
+  it does for the jobs in `notOffered` ("image to text"). "convert" beside other
+  words is left out when that finds a tool with all the rest.
   Letter-by-letter matches in names ("jwtg") come last. The 404 page is
   stricter: no taglines or categories, a keyword phrase counts only when the
   path has all of it, and a word any site has in its paths (`SITE_WORDS`: add
