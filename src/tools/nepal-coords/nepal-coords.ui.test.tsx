@@ -118,8 +118,38 @@ it('lets a pasted number replace the sample’s, not one of your own', () => {
   pasteInto(boxes()[0], '28.2')
   expect([boxes()[0].selectionStart, boxes()[0].selectionEnd]).toEqual([0, 7])
   type(boxes()[0], '28.2')
+  // not beside the sample's longitude, which would be a point nobody meant
+  expect(values()).toEqual(['28.2', ''])
+  type(boxes()[1], '83.98')
   pasteInto(boxes()[0], '1')
   expect(boxes()[0].selectionEnd).toBe(0)
+  expect(values()).toEqual(['28.2', '83.98'])
+
+  press('Sample')
+  press('84° E') // a zone picked, still the sample's numbers
+  pasteInto(boxes()[1], '83.98')
+  expect(values()).toEqual(['', '85.3147'])
+  press('Sample')
+  pasteInto(boxes()[1], '28.2, 83.98')
+  expect(values()).toEqual(['28.20000000', '83.98000000'])
+})
+
+it('puts the cursor in the emptied field after Clear', () => {
+  type(boxes()[0], '28.2')
+  press('Clear point')
+  expect(document.activeElement).toBe(boxes()[0])
+  paste('BIR,26.4525,87.2718')
+  press('Clear list')
+  expect(document.activeElement).toBe(host.querySelector('.ncoord-textarea'))
+})
+
+it('keeps the point on Back, also one the address cannot carry', () => {
+  type(boxes()[0], '27.7x')
+  type(boxes()[1], '85.3')
+  act(() => root.unmount())
+  root = createRoot(host)
+  act(() => root.render(<NepalCoordsTool />)) // the same history entry, as after Back
+  expect(values()).toEqual(['27.7x', '85.3'])
 })
 
 it('brings the point and the list back after another tool, unless a link says otherwise', () => {

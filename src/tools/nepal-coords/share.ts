@@ -30,8 +30,9 @@ export const SAMPLES: Record<InputKind, Partial<State>> = {
   grid: { zone: 84, e: '630391.974', n: '3066418.735' },
 }
 
-const METRES = /^[0-9.+\-−]{0,20}$/
-const ANGLE = /^[0-9.+\-−°º'′’"″” :dmsNSEWnsew]{0,40}$/
+// Every mark the fields accept (readMetres, angle.ts SEPARATORS).
+const METRES = /^[0-9.+\-−,_\s]{0,20}$/
+const ANGLE = /^[0-9.+\-−°º˚'′’‘"″”“:\sdmsnsew]{0,40}$/i
 const SHIFT_IDS: ShiftId[] = ['epsg6208', 'none']
 
 export function readFragment(hash: string): State {
