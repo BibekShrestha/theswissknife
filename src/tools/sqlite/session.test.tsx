@@ -12,6 +12,8 @@ import { sendTo } from '../../shell/handoff'
 import { countRows, introspect, openDatabase, readInfo, readPage, runScript } from './engine'
 import { analyze, importTables } from './importer'
 import SqliteTool from './index'
+import { QUERY_TIMEOUT_MS } from './runner'
+import { getSession } from './session'
 import type { SqliteReply, SqliteRequest } from './types'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -272,6 +274,107 @@ describe('a file handed over while a database is open', () => {
     expect(host.querySelector('.sqlite-schema-name')?.textContent).toBe('cities')
     expect(host.querySelectorAll('.sqlite-import-item')).toHaveLength(1)
     expect(host.querySelector('.sqlite-import-item')?.textContent).toContain('towns.csv')
+  })
+})
+
+describe('an export that takes a while', () => {
+  let saved: ReturnType<typeof vi.fn>
+  beforeEach(() => {
+    saved = vi.fn(() => 'blob:x')
+    URL.createObjectURL = saved as unknown as typeof URL.createObjectURL
+    URL.revokeObjectURL = vi.fn()
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  })
+  /** Holds the worker's replies from here on; call the result to let them go. */
+  const hold = () => {
+    let finish!: () => void
+    gate = new Promise((resolve) => (finish = resolve))
+    return async () => {
+      gate = null
+      finish()
+      await settle()
+    }
+  }
+
+  it('cannot be cut short by Close, and says it is running', async () => {
+    await openEdited()
+    const release = hold()
+    await click('Export .sqlite')
+    await click('Close database')
+    expect(workers[0].terminated).toBe(false)
+    expect(confirmSpy).not.toHaveBeenCalled()
+    expect(button('Exporting…')?.disabled).toBe(true)
+    expect(button('Close database')?.disabled).toBe(true)
+
+    await release()
+    expect(saved).toHaveBeenCalledTimes(1)
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('Saved database.sqlite')
+    expect(button('Export .sqlite')?.disabled).toBe(false)
+    expect(button('Close database')?.disabled).toBe(false)
+  })
+
+  it('is still running, and still guarded, after leaving the tool and coming back', async () => {
+    await openEdited()
+    const release = hold()
+    await click('Export .sqlite')
+    await leave()
+    await mount()
+    expect(button('Exporting…')?.disabled).toBe(true)
+    expect(button('Close database')?.disabled).toBe(true)
+    await leave()
+    await release()
+    expect(saved).toHaveBeenCalledTimes(1)
+    expect(getSession().exporting).toBe(false)
+    await mount()
+    expect(button('Close database')?.disabled).toBe(false)
+  })
+
+  it('gives the buttons back when it fails', async () => {
+    await openEdited()
+    workers[0].db!.export = () => {
+      throw new Error('out of memory')
+    }
+    await click('Export .sqlite')
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('out of memory')
+    expect(saved).not.toHaveBeenCalled()
+    expect(button('Export .sqlite')?.disabled).toBe(false)
+    expect(button('Close database')?.disabled).toBe(false)
+  })
+
+  it('gives the buttons back when it times out', async () => {
+    await openEdited()
+    const release = hold()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await act(async () => button('Export .sqlite')!.click())
+      expect(button('Exporting…')).toBeDefined()
+      gate = null
+      await act(async () => vi.advanceTimersByTime(QUERY_TIMEOUT_MS))
+    } finally {
+      vi.useRealTimers()
+    }
+    await release()
+    expect(workers[0].terminated).toBe(true)
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Stopped after')
+    expect(saved).not.toHaveBeenCalled()
+    expect(button('Export .sqlite')?.disabled).toBe(false)
+    expect(button('Close database')?.disabled).toBe(false)
+  })
+
+  it('finishes before another file replaces the database', async () => {
+    await openEdited()
+    const bytes = workers[0].db!.export()
+    const release = hold()
+    await click('Export .sqlite')
+    const input = host.querySelector<HTMLInputElement>('input[type="file"]')!
+    const file = { name: 'other.db', type: '', arrayBuffer: async () => bytes.slice().buffer }
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })))
+    await release()
+    expect(saved).toHaveBeenCalledTimes(1)
+    expect(host.querySelector('.sqlite-file strong')?.textContent).toBe('other.db')
+    expect(button('Export .sqlite')?.disabled).toBe(false)
+    expect(button('Close database')?.disabled).toBe(false)
   })
 })
 

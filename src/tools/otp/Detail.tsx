@@ -19,13 +19,15 @@ interface DetailProps {
   onCounter: (counter: bigint) => void
   window: number
   onWindow: (window: number) => void
+  check: string
+  onCheck: (check: string) => void
   reveal: boolean
   copy: Copy
 }
 
 const timeOf = (seconds: number) => new Date(seconds * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
-export function Detail({ entry, account, now, counter, onCounter, window, onWindow, reveal, copy }: DetailProps) {
+export function Detail({ entry, account, now, counter, onCounter, window, onWindow, check, onCheck, reveal, copy }: DetailProps) {
   const isTotp = account.type === 'totp'
   const centre = isTotp ? totpCounter(now, account.period) : counter
   const key = useKey(account)
@@ -105,7 +107,7 @@ export function Detail({ entry, account, now, counter, onCounter, window, onWind
         </table>
       </div>
 
-      <CheckCode cryptoKey={key} account={account} centre={centre} window={window} />
+      <CheckCode cryptoKey={key} account={account} centre={centre} window={window} input={check} onInput={onCheck} />
 
       <div className="otp-export">
         <h3>Re-import elsewhere</h3>
@@ -155,8 +157,7 @@ function CounterField({ counter, onCounter }: { counter: bigint; onCounter: (c: 
   )
 }
 
-function CheckCode({ cryptoKey, account, centre, window }: { cryptoKey: CryptoKey | null; account: Account; centre: bigint; window: number }) {
-  const [input, setInput] = useState('')
+function CheckCode({ cryptoKey, account, centre, window, input, onInput }: { cryptoKey: CryptoKey | null; account: Account; centre: bigint; window: number; input: string; onInput: (input: string) => void }) {
   const [result, setResult] = useState<{ for: string; match: Match | null } | null>(null)
   const code = input.replace(/\s+/g, '')
   const problem = !code ? null : !/^\d+$/.test(code) ? 'Codes are digits only' : code.length !== account.digits ? `This account makes ${account.digits}-digit codes` : null
@@ -198,7 +199,7 @@ function CheckCode({ cryptoKey, account, centre, window }: { cryptoKey: CryptoKe
   return (
     <div className="otp-check">
       <h3><label htmlFor="otp-check-input">Check a code</label></h3>
-      <input id="otp-check-input" inputMode="numeric" autoComplete="off" placeholder={'0'.repeat(account.digits)} value={input} onChange={(e) => setInput(e.target.value)} />
+      <input id="otp-check-input" inputMode="numeric" autoComplete="off" placeholder={'0'.repeat(account.digits)} value={input} onChange={(e) => onInput(e.target.value)} />
       <p className="otp-hint">Searches {isTotp ? 'windows' : 'counters'} −{window} to +{window} around {isTotp ? 'now' : 'the current one'}, nearest first.</p>
       {verdict}
     </div>

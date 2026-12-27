@@ -249,12 +249,14 @@ the precache list built by `scripts/sw-manifest.ts`.
   crash guard, `$ARGS` emulation, `--args` unusable in-wasm).
   `useSession.ts` owns filter/input/options: loaded from localStorage on
   mount, saved after 500 ms and flushed on unmount and `pagehide`. When an
-  example, Clear, a file or a link replaces the user's own work
-  (`holdsWork` — not an untouched example), the old session is kept in memory
-  (module-level, so it survives a visit to another tool) for "Restore my
-  input". A link is not saved until it is edited; then the saved session moves
-  to the list in `jqplay.set-aside.v1`, still restorable after a reload, and
-  the fragment is dropped from the address bar so a reload shows the edits.
+  example, Clear, a file or a link replaces the user's own work (`holdsWork` —
+  not an untouched example), the old session is kept for "Restore my input":
+  in memory (module-level, so it survives a visit to another tool) and in the
+  list in `jqplay.set-aside.v1` (at most 10), so also after a reload. That
+  list gives way, latest last, when the current session needs its room. A link
+  is not saved until it is edited, so the saved session joins the list only
+  then, and the fragment is dropped from the address bar so a reload shows the
+  edits.
   Restoring swaps: the work it replaces joins that list. A
   session too large for storage is saved without its input, and the pane says
   so.
@@ -432,10 +434,10 @@ the precache list built by `scripts/sw-manifest.ts`.
   (`components/Sortable.tsx` on @dnd-kit: mouse, press-and-hold touch,
   keyboard, announced moves). The screens turn the picks into the same page
   specs the jobs always took, and a result is shown only for the file and
-  picks it was made from. Compress, Page Numbers, Watermark, Protect, Unlock,
-  Remove Metadata, PDF to Text and PDF to Image get that rule from
+  picks it was made from. Every sub-tool gets that rule from
   `components/useJobResult.ts`: pass it the `File` object (or its opened
-  document) and every option, and it reports the result, error and running
+  document, or the list of files) and every option, and it reports the result,
+  error and running
   state only while those are unchanged, also for a job that
   finishes late. Preview (`PdfPreviewModal.tsx`, sizes from `previewSize` in
   `ops/read.ts`) shows the whole page, with a zoom to twice that; the canvas
@@ -601,7 +603,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   (memory only), so they are still there after a visit to another tool;
   `parsedFrom` is what keeps the reopened tool from re-parsing the edits
   away. Its beforeunload prompt is registered at module level and asks while
-  there are edits, whichever tool is showing; Clear resets the whole store.
+  there are `unsaved` edits, whichever tool is showing: a download that holds
+  every row clears that flag, a filtered download or a copy does not. Clear
+  resets the whole store.
   Enter in the cell editor moves to the next row, found by row rather than
   position because the edit may re-sort or filter out its own.
 - `tools/html-table/` — parses pasted HTML with `DOMParser` (inert: no scripts
@@ -637,7 +641,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   running import carry on, and the beforeunload prompt stays armed from any
   tool. Write such state through the store, never `useState` — the component
   may be gone when a request resolves. Close disposes the runner (requests
-  then reject with `RunnerClosedError`, which is not shown); leaving with
+  then reject with `RunnerClosedError`, which is not shown), so it is disabled
+  while the session is `exporting`, or it would drop the file unseen; leaving
+  with
   nothing open stops an idle worker (`releaseIfIdle`). Browse exports cover
   the page on screen only, and the label and toast say so.
 - `tools/hash/` — SHA-1/256/384/512 digests and HMACs via WebCrypto only
@@ -809,9 +815,13 @@ the precache list built by `scripts/sw-manifest.ts`.
   tools/nepal-coords) for 81/84/87° E, and `parseProj` names that string.
   `utm-auto` / `mutm-auto` take the zone from a KML's data; a DXF can't say
   where it is, so its zone or meridian starts empty and nothing is converted
-  until one is picked. A `CRS:` comment is applied only while the user has
-  picked no grid (one taken from the previous file's comment doesn't count);
-  otherwise a comment naming another grid is pointed out with a button. DXF in (`dxf/read.ts`) walks the text with a cursor
+  until one is picked. A grid picked for a KML, or before Close, is dropped
+  too; only DXFs opened one after another keep it. A `CRS:` comment is applied
+  only while the user has picked no grid (one taken from the previous file's
+  comment doesn't count; a longitude/latitude comment waits for a click);
+  otherwise a comment naming another grid is pointed out with a button.
+  `gridsDiffer` compares the two by where they put the drawing (1 mm), never
+  by their PROJ text. DXF in (`dxf/read.ts`) walks the text with a cursor
   (no line array): R12–2018, $DWGCODEPAGE before 2007, LAYER table
   (off/frozen skipped unless asked), BLOCKS with nested and MINSERT
   inserts (layer 0 and BYBLOCK inherited, depth and cycle bounded), OCS via
@@ -845,9 +855,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   two-circle intersection on the sketch's side, takes the shoelace area
   (concave plots work), reports what is missing, and checks every
   measurement against the result (`TOLERANCE`, 0.2°) and the outline for
-  self-crossing. Its area is a double, kept to 1e-8 m². Clear and "Start
-  from" keep the plot they replace so Undo can bring it back (`undoStep`;
-  memory only). "From Google
+  self-crossing. Its area is a double, kept to 1e-8 m². Clear, "Start from"
+  and "Edit as sketch" keep the plot they replace, with its length unit, so
+  Undo can bring both back (`undoStep`; memory only). "From Google
   Earth" (`earth/`): `xml.ts` is a copy of tools/kml's reader; `kml.ts`
   keeps closed shapes (Polygon with holes, closed LineString, LinearRing)
   and names open paths as skipped; `load.ts` takes KML or KMZ (jszip, lazy;

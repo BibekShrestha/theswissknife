@@ -59,11 +59,6 @@ function crsString(direction: Direction, mode: CrsMode, zone: string | null, sou
   }
 }
 
-/** '' when the string can't be read. */
-function projLabel(proj: string) {
-  try { return parseProj(proj).label } catch { return '' }
-}
-
 const validZone = (text: string) => /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= 60
 
 function Preview({ summary }: { summary: Summary }) {
@@ -98,7 +93,7 @@ export default function KmlTool() {
   const [meridian, setMeridian] = useState<MutmMeridian | null>(null)
   const [dataAt, setDataAt] = useState<{ lon: number; lat: number } | null>(null)
   const [custom, setCustom] = useState('')
-  /** The PROJ string is the open file's own comment, not the user's pick, so it says nothing about the next file. */
+  /** The grid is the open file's own comment, not the user's pick, so it says nothing about the next file. */
   const [crsFromFile, setCrsFromFile] = useState(false)
   const [units, setUnits] = useState('auto')
   const [dxfUnits, setDxfUnits] = useState<DxfUnit>('crs')
@@ -161,8 +156,8 @@ export default function KmlTool() {
   const summary = result?.ok ? result.summary : null
 
   const applyFileCrs = (proj: string) => {
-    setMode('custom')
-    setCustom(proj)
+    if (proj === LONLAT) setMode('lonlat')
+    else { setMode('custom'); setCustom(proj) }
     setCrsFromFile(true)
   }
 
@@ -172,7 +167,7 @@ export default function KmlTool() {
     if (mode === 'none' && summary?.needsCrs && fileCrs) applyFileCrs(fileCrs)
   }, [summary, mode, fileCrs])
   // With a grid already picked, a file that names another one is pointed out instead.
-  const otherCrs = fileCrs && crs && crs !== fileCrs ? projLabel(fileCrs) : ''
+  const otherCrs = summary?.suggestion?.differs ? summary.suggestion.proj : ''
 
   useEffect(() => {
     if (summary?.center) setDataAt(summary.center)
@@ -186,11 +181,11 @@ export default function KmlTool() {
     setFile({ id: ++nextFileId, name, size: bytes.length, bytes, direction: kind })
     setOutcome(null)
     setDataAt(null)
-    // Files of one kind opened one after another keep the zone picked for them.
+    // Files of one kind opened one after another keep the grid picked for them.
     const keepZone = !file || file.direction === kind
     if (!keepZone) resetZone()
     if (kind === 'dxf-to-kml') {
-      const unset = crsFromFile || (mode === 'utm' ? !(keepZone && zone) : mode === 'mutm' ? !(keepZone && meridian) : mode === 'custom' ? !custom.trim() : mode === 'auto' || mode === 'local')
+      const unset = crsFromFile || !keepZone || (mode === 'utm' ? !zone : mode === 'mutm' ? !meridian : mode === 'custom' ? !custom.trim() : mode === 'auto' || mode === 'local')
       if (unset) setMode('none')
       setUnits('auto')
     } else {
@@ -253,7 +248,7 @@ export default function KmlTool() {
                     <span>{formatBytes(file.size)} · read in this browser, not uploaded</span>
                   </div>
                   <button onClick={() => fileRef.current?.click()}>Change</button>
-                  <button onClick={() => { setFile(null); setOutcome(null); setDataAt(null); resetZone() }} aria-label="Close file" title="Close file"><span className="material-symbols-outlined" aria-hidden>close</span></button>
+                  <button onClick={() => { setFile(null); setOutcome(null); setDataAt(null); setMode('auto'); resetZone() }} aria-label="Close file" title="Close file"><span className="material-symbols-outlined" aria-hidden>close</span></button>
                 </div>
               ) : (
                 <div className="kml-empty">
@@ -332,8 +327,8 @@ export default function KmlTool() {
               )}
               {otherCrs && (
                 <div className="kml-suggest">
-                  <p>This file says it was drawn in {otherCrs}, not the grid chosen here.</p>
-                  <button onClick={() => applyFileCrs(fileCrs)}>Use the file’s grid</button>
+                  <p>This file says it was drawn in {parseProj(otherCrs).label}, not the grid chosen here.</p>
+                  <button onClick={() => applyFileCrs(otherCrs)}>Use the file’s grid</button>
                 </div>
               )}
               {(summary?.crs || crsCheck.label) && <p className="kml-crs"><span>Using</span> {summary?.crs?.label ?? crsCheck.label}</p>}
