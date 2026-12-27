@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { FileDropzone, FileList } from '../components/FileDropzone'
 import { ProcessedPdfActions } from '../components/ProcessedPdfActions'
 import { ErrorText } from '../components/ErrorText'
-import { describeError } from '../lib/errors'
+import { useJobResult } from '../components/useJobResult'
 import { readBytes } from '../lib/files'
 import { describePages } from '../lib/pages'
 import { runPdfJob } from '../runner'
@@ -43,9 +43,7 @@ export function SplitPdf() {
   const [cuts, setCuts] = useDocState(doc, () => new Set<number>() as ReadonlySet<number>)
   const { selected, toggle, set } = usePageSelection(doc)
   const [every, setEvery] = useState('1')
-  const [processing, setProcessing] = useState(false)
-  const [result, setResult] = useState<{ bytes: Uint8Array; spec: string; doc: unknown; zip: boolean } | null>(null)
-  const [error, setError] = useState('')
+  const [everyError, setEveryError] = useState('')
 
   const total = doc?.numPages ?? 0
   const runs = runsOf(total, cuts)
@@ -58,6 +56,7 @@ export function SplitPdf() {
     mode === 'parts'
       ? `parts:${runs.map(([a, b]) => (a === b ? `${a + 1}` : `${a + 1}-${b + 1}`)).join(',')}`
       : `extract:${describePages(picked)}`
+  const { run, running: processing, result, error } = useJobResult<{ bytes: Uint8Array; zip: boolean }>([doc, spec])
   const ready = mode === 'parts' ? runs.length > 1 : picked.length > 0
 
   function toggleCut(after: number) {
@@ -71,38 +70,30 @@ export function SplitPdf() {
   function cutEvery() {
     const n = parseWhole(every)
     if (n === null) {
-      setError('Enter a whole number of pages, 1 or more, for “Pages per file”.')
+      setEveryError('Enter a whole number of pages, 1 or more, for “Pages per file”.')
       return
     }
-    setError('')
+    setEveryError('')
     setCuts(new Set(Array.from({ length: Math.ceil(total / n) - 1 }, (_, k) => (k + 1) * n - 1)))
   }
 
   async function handleSplit() {
     if (files.length === 0 || !ready) return
-    setProcessing(true)
-    setResult(null)
-    setError('')
-
-    try {
+    setEveryError('')
+    await run(async () => {
       const bytes = await readBytes(files[0])
       if (mode === 'parts') {
         const ranges = spec.slice('parts:'.length)
         const parts = await runPdfJob('split', { bytes, mode: { kind: 'ranges', ranges } })
         const zip = new JSZip()
         for (const part of parts) zip.file(part.name, part.bytes)
-        setResult({ bytes: await zip.generateAsync({ type: 'uint8array' }), spec, doc, zip: true })
-      } else {
-        // extracting = removing every page that was not picked; order and links are kept as they were
-        const others = describePages(Array.from({ length: total }, (_, i) => i).filter((i) => !selected.has(i)))
-        const out = others ? await runPdfJob('remove-pages', { bytes, spec: others }) : bytes
-        setResult({ bytes: out, spec, doc, zip: false })
+        return { bytes: await zip.generateAsync({ type: 'uint8array' }), zip: true }
       }
-    } catch (e) {
-      setError(describeError(e))
-    } finally {
-      setProcessing(false)
-    }
+      // extracting = removing every page that was not picked; order and links are kept as they were
+      const others = describePages(Array.from({ length: total }, (_, i) => i).filter((i) => !selected.has(i)))
+      const out = others ? await runPdfJob('remove-pages', { bytes, spec: others }) : bytes
+      return { bytes: out, zip: false }
+    })
   }
 
   return (
@@ -192,9 +183,9 @@ export function SplitPdf() {
         </>
       )}
 
-      <ErrorText message={error} />
+      <ErrorText message={everyError || error} />
 
-      {result && result.spec === spec && result.doc === doc && (
+      {result && (
         result.zip
           ? <ProcessedPdfActions fileName="split.zip" outputBytes={result.bytes} mimeType="application/zip" />
           : <ProcessedPdfActions fileName="extracted.pdf" outputBytes={result.bytes} />

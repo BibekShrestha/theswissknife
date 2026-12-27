@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { FileDropzone, FileList } from '../components/FileDropzone'
 import { ProcessedPdfActions } from '../components/ProcessedPdfActions'
 import { ErrorText } from '../components/ErrorText'
+import { useJobResult } from '../components/useJobResult'
 import { PageCard, PageGrid, PagesLoading } from '../components/PageGrid'
 import { useDocState, usePdfDocument } from '../components/usePdfDocument'
-import { describeError } from '../lib/errors'
 import { readBytes } from '../lib/files'
 import { runPdfJob } from '../runner'
 import { SubtoolHeader } from '../components/SubtoolHeader'
@@ -17,30 +17,18 @@ export function RotatePdf() {
   const { doc, error: loadError, loading } = usePdfDocument(files[0])
   // the extra clockwise turn per page, kept unwrapped (450 rather than 90) so the thumbnails turn the short way round
   const [turns, setTurns] = useDocState(doc, (n) => Array<number>(n).fill(0))
-  const [processing, setProcessing] = useState(false)
-  const [result, setResult] = useState<{ bytes: Uint8Array; spec: string; doc: unknown } | null>(null)
-  const [error, setError] = useState('')
 
   const rotation = turns.map((t) => ((t % 360) + 360) % 360)
   const spec = rotation.join(',')
   const changed = rotation.filter((t) => t !== 0).length
+  const { run, running: processing, result, error } = useJobResult<Uint8Array>([doc, spec])
 
   const turn = (page: number, by: number) => setTurns((ts) => ts.map((t, i) => (i === page ? t + by : t)))
   const turnAll = (by: number) => setTurns((ts) => ts.map((t) => t + by))
 
   async function handleRotate() {
     if (files.length === 0 || changed === 0) return
-    setProcessing(true)
-    setResult(null)
-    setError('')
-
-    try {
-      setResult({ bytes: await runPdfJob('rotate', { bytes: await readBytes(files[0]), rotation }), spec, doc })
-    } catch (e) {
-      setError(describeError(e))
-    } finally {
-      setProcessing(false)
-    }
+    await run(async () => runPdfJob('rotate', { bytes: await readBytes(files[0]), rotation }))
   }
 
   return (
@@ -102,8 +90,8 @@ export function RotatePdf() {
 
       <ErrorText message={error} />
 
-      {result && result.spec === spec && result.doc === doc && (
-        <ProcessedPdfActions fileName="rotated.pdf" outputBytes={result.bytes} />
+      {result && (
+        <ProcessedPdfActions fileName="rotated.pdf" outputBytes={result} />
       )}
     </div>
   )
