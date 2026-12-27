@@ -367,6 +367,7 @@ the precache list built by `scripts/sw-manifest.ts`.
   The first paste or file on a side that is empty or still the sample also
   empties an untouched sample on the other side; with one side empty the tool
   asks for the other text and offers "Compare with empty" instead of diffing.
+  An empty file counts as that side's text (`emptyFiles`), so it is compared.
 - `tools/time/` — Unix timestamps from seconds to nanoseconds, held as
   `bigint` nanoseconds so precision survives; local, UTC and any IANA zone.
 - `tools/cron/` — five-field cron explainer, no library: `parse.ts` (Vixie

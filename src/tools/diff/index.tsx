@@ -24,16 +24,23 @@ const SAMPLE_B = `{
   "offline": true
 }
 `
-interface Docs { left: string; right: string; names: [string, string] }
+interface Docs {
+  left: string
+  right: string
+  names: [string, string]
+  /** Sides opened from an empty file: compared as they are, not asked for. */
+  emptyFiles: [boolean, boolean]
+  /** "Compare with empty" was clicked. */
+  againstEmpty: boolean
+}
 type Side = 'left' | 'right'
 
-const SAMPLE: Docs = { left: SAMPLE_A, right: SAMPLE_B, names: ['original', 'changed'] }
+const SAMPLE: Docs = { left: SAMPLE_A, right: SAMPLE_B, names: ['original', 'changed'], emptyFiles: [false, false], againstEmpty: false }
 /** Either side's: Swap leaves the sample untouched. */
 const isSample = (text: string) => text === SAMPLE_A || text === SAMPLE_B
 
 const other = (side: Side): Side => (side === 'left' ? 'right' : 'left')
-const rename = (names: Docs['names'], side: Side, name: string): Docs['names'] =>
-  side === 'left' ? [name, names[1]] : [names[0], name]
+const put = <T,>(pair: [T, T], side: Side, value: T): [T, T] => (side === 'left' ? [value, pair[1]] : [pair[0], value])
 
 const CONTEXT = 3
 const PAGE = 3000
@@ -42,7 +49,7 @@ type Layout = 'split' | 'unified'
 
 export default function DiffTool() {
   const [docs, setDocs] = useDraft('diff.docs', SAMPLE)
-  const { left, right, names } = docs
+  const { left, right, names, emptyFiles, againstEmpty } = docs
   // a file is read asynchronously: what it replaces is what is there when it arrives
   const docsNow = useRef(docs)
   docsNow.current = docs
@@ -50,7 +57,6 @@ export default function DiffTool() {
   const [layout, setLayout] = useDraft<Layout>('diff.layout', 'split')
   const [ignoreWhitespace, setIgnoreWhitespace] = useDraft('diff.ignoreWhitespace', false)
   const [ignoreCase, setIgnoreCase] = useDraft('diff.ignoreCase', false)
-  const [againstEmpty, setAgainstEmpty] = useDraft('diff.againstEmpty', false)
   const [result, setResult] = useState<DiffResult | DiffError | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [running, setRunning] = useState(false)
@@ -67,11 +73,11 @@ export default function DiffTool() {
   }, [])
 
   const oneSided = !left !== !right
-  const waiting = !left && !right
+  const needsLeft = !left && !emptyFiles[0]
+  const needsRight = !right && !emptyFiles[1]
+  const waiting = needsLeft && needsRight
     ? 'Paste or drop text on both sides to compare them.'
-    : oneSided && !againstEmpty ? `Now add the ${left ? 'changed' : 'original'} text.` : ''
-  // "Compare with empty" is for this one-sided pair, not the next
-  useEffect(() => { if (!oneSided) setAgainstEmpty(false) }, [oneSided, setAgainstEmpty])
+    : (needsLeft || needsRight) && !againstEmpty ? `Now add the ${needsLeft ? 'original' : 'changed'} text.` : ''
 
   useEffect(() => {
     if (waiting) {
@@ -111,7 +117,11 @@ export default function DiffTool() {
 
   const edit = (next: Partial<Docs>) => {
     dismissToast()
-    setDocs((now) => ({ ...now, ...next }))
+    setDocs((now) => {
+      const docs = { ...now, ...next }
+      // "Compare with empty" is for this one-sided pair, not the next
+      return { ...docs, againstEmpty: docs.againstEmpty && !docs.left !== !docs.right }
+    })
   }
   /** `lost` is the text being replaced: Undo is offered when it is the visitor's own. */
   const replace = (message: string, next: Partial<Docs>, lost: string) => {
@@ -127,17 +137,17 @@ export default function DiffTool() {
   const paste = (side: Side, event: ClipboardEvent<HTMLTextAreaElement>) => {
     if (!event.clipboardData.getData('text/plain')) return
     if (isSample(docs[side])) event.currentTarget.select()
-    if (startsFresh(side)) edit({ [other(side)]: '', names: SAMPLE.names })
+    if (startsFresh(side)) edit({ ...SAMPLE, [side]: docs[side], [other(side)]: '' })
   }
   const openFile = (side: Side, text: string, name: string) => {
     const now = docsNow.current
-    const kept = startsFresh(side) ? { [other(side)]: '', names: SAMPLE.names } : { names: now.names }
-    replace(`Opened ${name}`, { ...kept, [side]: text, names: rename(kept.names, side, name) }, now[side])
+    const kept = startsFresh(side) ? { ...SAMPLE, [other(side)]: '' } : now
+    replace(`Opened ${name}`, { ...kept, [side]: text, names: put(kept.names, side, name), emptyFiles: put(kept.emptyFiles, side, !text) }, now[side])
   }
   const clear = (side: Side) =>
-    replace('Input cleared', { [side]: '', names: rename(names, side, SAMPLE.names[side === 'left' ? 0 : 1]) }, docs[side])
+    replace('Input cleared', { [side]: '', names: put(names, side, SAMPLE.names[side === 'left' ? 0 : 1]), emptyFiles: put(emptyFiles, side, false) }, docs[side])
 
-  const swap = () => edit({ left: right, right: left, names: [names[1], names[0]] })
+  const swap = () => edit({ left: right, right: left, names: [names[1], names[0]], emptyFiles: [emptyFiles[1], emptyFiles[0]] })
   const download = () => {
     const url = URL.createObjectURL(new Blob([buildPatch()], { type: 'text/x-diff' }))
     const link = Object.assign(document.createElement('a'), { href: url, download: 'changes.diff' })
@@ -183,12 +193,10 @@ export default function DiffTool() {
             <button onClick={() => void copy(buildPatch(), 'Patch')} disabled={!exportable} title={patchTitle ?? 'Copy as a unified diff (diff -u)'}><span className="material-symbols-outlined" aria-hidden>content_copy</span> Patch</button>
             <button onClick={download} disabled={!exportable} aria-label="Download patch" title={patchTitle ?? 'Download changes.diff'}><span className="material-symbols-outlined" aria-hidden>download</span></button>
           </header>
-          {waiting && (
-            <div className="diff-waiting" role="status">
-              {waiting}
-              {oneSided && <button onClick={() => setAgainstEmpty(true)}>Compare with empty</button>}
-            </div>
-          )}
+          <div className={waiting ? 'diff-waiting' : undefined}>
+            <span role="status">{waiting}</span>
+            {waiting && oneSided && <button onClick={() => setDocs((now) => ({ ...now, againstEmpty: true }))}>Compare with empty</button>}
+          </div>
           {result && 'error' in result && <div className="diff-error" role="alert">{result.error}</div>}
           {diff?.notes.map((note) => <div className="diff-note" key={note}>{note}</div>)}
           {identical && <div className="diff-same">No differences{mode === 'json' ? ' — the two documents hold the same data.' : '.'}</div>}

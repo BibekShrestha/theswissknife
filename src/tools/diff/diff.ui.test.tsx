@@ -130,3 +130,51 @@ it('Undo restores both sides and their names', async () => {
   await click('Swap sides')
   expect(host.querySelector('.shell-toast')!.textContent).toBe('')
 })
+
+it('Undo goes back to comparing with empty', async () => {
+  for (const reset of ['Clear original', 'Sample']) {
+    await click('Sample')
+    await paste(field('Original'), 'mine\n')
+    await click('Compare with empty')
+    await click(reset)
+    await click('Undo')
+    await settle()
+    expect(output()).toContain('+0 −1 lines')
+  }
+})
+
+it('compares an empty file as it is, on whichever side it ends up', async () => {
+  await openFile(0, 'empty.txt', '')
+  expect(output()).toContain('Now add the changed text.')
+  await openFile(1, 'b.txt', 'b\n')
+  await settle()
+  expect(output()).toContain('+1 −0 lines')
+  await click('Swap sides')
+  await settle()
+  expect(output()).toContain('+0 −1 lines')
+
+  // opened over text: Clear and Undo bring the asking back
+  await openFile(1, 'c.txt', 'c\n')
+  await click('Clear changed')
+  expect(output()).toContain('Now add the changed text.')
+  await openFile(0, 'empty.txt', '')
+  await click('Undo')
+  await click('Clear original')
+  expect(output()).toContain('Paste or drop text on both sides')
+
+  await openFile(0, 'empty.txt', '')
+  await openFile(1, 'empty2.txt', '')
+  await settle()
+  expect(output()).toContain('No differences')
+})
+
+it('says which text is missing in a live region that was there before', async () => {
+  const status = host.querySelector('.diff-output [role=status]')!
+  expect(status.textContent).toBe('')
+  await paste(field('Original'), 'a\n')
+  expect(host.querySelector('.diff-output [role=status]')).toBe(status)
+  expect(status.textContent).toBe('Now add the changed text.')
+  await click('Compare with empty')
+  expect(status.textContent).toBe('')
+  expect(status.isConnected).toBe(true)
+})
