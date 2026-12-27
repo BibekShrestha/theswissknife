@@ -100,7 +100,9 @@
   font-weight: 600;
 }
 
-.curl-detect { color: var(--muted); font: var(--fs-xs) var(--font-mono); }
+.curl-shell { align-items: center; display: flex; flex: 1; gap: var(--sp-3); min-width: 0; }
+.curl-shell .curl-seg { flex: none; }
+.curl-detect { color: var(--muted); font: var(--fs-xs) var(--font-mono); min-width: 0; }
 
 .curl-pane textarea {
   background: transparent;
@@ -235,9 +237,9 @@
 
 .curl-muted { color: var(--muted); font-size: var(--fs-md); margin: 0; }
 
-/* The title and buttons stay on one line; what doesn't fit goes under them. */
+/* The title and buttons stay on one line; the shell goes under them. */
 @media (max-width: 1400px) {
-  .curl-detect { flex-basis: 100%; order: 2; }
+  .curl-shell { flex-basis: 100%; order: 1; }
 }
 
 @media (max-width: 900px) {
@@ -248,9 +250,4 @@
   .curl-pane textarea { min-height: 220px; }
   .curl-secrets li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .curl-secrets li > span { grid-column: 1 / -1; }
-}
-
-@media (max-width: 460px) {
-  .curl-seg { order: 1; }
-  .curl-detect { flex-basis: auto; }
 }

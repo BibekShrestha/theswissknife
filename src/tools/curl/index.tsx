@@ -75,16 +75,18 @@ export default function CurlTool() {
             <section className="curl-pane" aria-labelledby="curl-input-title">
               <header>
                 <h2 id="curl-input-title">Command</h2>
-                <div className="curl-seg" role="group" aria-label="Shell syntax">
-                  {(['auto', 'bash', 'cmd'] as const).map((item) => (
-                    <button key={item} type="button" className={choice === item ? 'on' : ''} aria-pressed={choice === item} onClick={() => setChoice(item)}>
-                      {item === 'auto' ? 'Auto' : dialectLabel[item]}
-                    </button>
-                  ))}
+                <div className="curl-shell">
+                  <div className="curl-seg" role="group" aria-label="Shell syntax">
+                    {(['auto', 'bash', 'cmd'] as const).map((item) => (
+                      <button key={item} type="button" className={choice === item ? 'on' : ''} aria-pressed={choice === item} onClick={() => setChoice(item)}>
+                        {item === 'auto' ? 'Auto' : dialectLabel[item]}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="curl-detect">
+                    {choice === 'auto' ? `Detected ${dialectLabel[parsed.detected]}` : `Reading as ${dialectLabel[choice]}${parsed.detected !== choice ? ` (looks like ${dialectLabel[parsed.detected]})` : ''}`}
+                  </span>
                 </div>
-                <span className="curl-detect">
-                  {choice === 'auto' ? `Detected ${dialectLabel[parsed.detected]}` : `Reading as ${dialectLabel[choice]}${parsed.detected !== choice ? ` (looks like ${dialectLabel[parsed.detected]})` : ''}`}
-                </span>
                 <button type="button" className="curl-push" onClick={() => replaceInput('Sample loaded', SAMPLE)} disabled={input === SAMPLE}>Sample</button>
                 <button type="button" onClick={() => replaceInput('Input cleared', '')} disabled={!input} aria-label="Clear" title="Clear">
                   <span className="material-symbols-outlined" aria-hidden>close</span>
