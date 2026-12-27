@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { useDraft, useFragment } from '../../shell/useDraft'
@@ -438,6 +438,7 @@ export function Split({ state, set, copy }: { state: State; set: SetField; copy:
 }
 
 export function Summarise({ value, onChange, copy }: { value: string; onChange: OnChange; copy: Copy }) {
+  const listRef = useRef<HTMLTextAreaElement>(null)
   const result = useMemo(() => summarise(value), [value])
   const output = result.output.map(formatNet).join('\n')
   const id = useId()
@@ -449,11 +450,11 @@ export function Summarise({ value, onChange, copy }: { value: string; onChange: 
           <header className="cidr-table-head">
             <h2><label htmlFor={id}>CIDRs, addresses or ranges</label></h2>
             <button type="button" onClick={() => onChange(DEFAULTS.entries, 'Sample loaded')} disabled={value === DEFAULTS.entries}>Sample</button>
-            <button type="button" onClick={() => onChange('', 'Input cleared')} disabled={!value} aria-label="Clear" title="Clear">
+            <button type="button" onClick={() => { onChange('', 'Input cleared'); listRef.current?.focus() }} disabled={!value} aria-label="Clear" title="Clear">
               <span className="material-symbols-outlined" aria-hidden>close</span>
             </button>
           </header>
-          <textarea id={id} value={value} onChange={(event) => onChange(event.target.value)} onPaste={(event) => { if (value === DEFAULTS.entries) event.currentTarget.select() }} spellCheck={false} wrap="off" placeholder={'10.0.0.0/25\n10.0.0.128/25\n192.0.2.10 - 192.0.2.20'} />
+          <textarea ref={listRef} id={id} value={value} onChange={(event) => onChange(event.target.value)} onPaste={(event) => { if (value === DEFAULTS.entries) event.currentTarget.select() }} spellCheck={false} wrap="off" placeholder={'10.0.0.0/25\n10.0.0.128/25\n192.0.2.10 - 192.0.2.20'} />
           <small className="cidr-hint">One per line, or separated by commas. <code>#</code> starts a comment.</small>
         </section>
         <section className="cidr-box cidr-pane" aria-labelledby={`${id}-out`}>

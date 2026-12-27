@@ -11,6 +11,7 @@ import { sendTo } from '../../shell/handoff'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
+import { shortName } from '../../shell/shortName'
 import { useToast } from '../../shell/useToast'
 import { Grid } from './Grid'
 import { GroupPicker } from './GroupPicker'
@@ -249,7 +250,7 @@ export default function CsvTool() {
     async (file: File | undefined) => {
       if (!file) return
       if (file.size > MAX_FILE_BYTES) {
-        showToast(`${file.name} is ${formatBytes(file.size)} — larger than a browser tab can hold`)
+        showToast(`${shortName(file.name)} is ${formatBytes(file.size)} — larger than a browser tab can hold`)
         return
       }
       const before = getSession()
@@ -257,7 +258,7 @@ export default function CsvTool() {
       const buffer = await file.arrayBuffer()
       const { text: decoded, encoding, fromBom } = decodeBytes(new Uint8Array(buffer))
       load(decoded, { name: file.name, bytes: file.size, encoding, fromBom })
-      report(before, `${file.name} · ${formatBytes(file.size)} · ${ENCODING_LABELS[encoding]}`, true)
+      report(before, `${shortName(file.name)} · ${formatBytes(file.size)} · ${ENCODING_LABELS[encoding]}`, true)
     },
     [confirmDiscard, load, report, showToast],
   )

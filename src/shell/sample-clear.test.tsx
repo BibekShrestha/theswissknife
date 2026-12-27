@@ -3,14 +3,19 @@ import { act, type ComponentType } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import BinaryTool from '../tools/binary'
+import CidrTool from '../tools/cidr'
 import CodecTool from '../tools/codec'
 import ConvertTool from '../tools/convert'
+import CurlTool from '../tools/curl'
 import DiffTool from '../tools/diff'
 import HashTool from '../tools/hash'
 import HtmlTableTool from '../tools/html-table'
 import JsonTypesTool from '../tools/json-types'
+import JwtTool from '../tools/jwt'
+import SslTool from '../tools/ssl'
 import UnicodeTool from '../tools/unicode'
 import UuidTool from '../tools/uuid'
+import { shortName } from './shortName'
 import { clearDrafts } from './useDraft'
 
 /** "The same job works the same way in every tool" (AGENTS.md), for the tools that follow it. */
@@ -38,6 +43,7 @@ beforeEach(() => {
   clearDrafts()
   vi.stubGlobal('Worker', class { postMessage() {} terminate() {} })
   vi.stubGlobal('matchMedia', (media: string) => ({ matches: false, media, addEventListener() {}, removeEventListener() {} }))
+  Element.prototype.scrollIntoView = () => undefined
   host = document.createElement('div')
   document.body.append(host)
 })
@@ -168,6 +174,57 @@ describe.each(keepers)('%s: an input that holds a secret', (_slug, Tool, label, 
       expect((await visit()).value).toBe(loaded)
     }
   })
+})
+
+/** Redact, CSV, Regex, Land and Nepal coordinates have this check in their own folders. */
+const cleared: [slug: string, Tool: ComponentType, clear: string, field: string, open?: string][] = [
+  ...tools.map(([slug, Tool, field, clear]) => [slug, Tool, clear, `textarea[aria-label="${field}"]`] as (typeof cleared)[number]),
+  ['diff, the other side', DiffTool, 'Clear changed', 'textarea[aria-label="Changed text"]'],
+  ['json-types', JsonTypesTool, 'Clear', 'textarea[aria-label="JSON samples"]'],
+  ['binary', BinaryTool, 'Clear', 'textarea[aria-label="Bytes as hex or Base64"]'],
+  ['uuid', UuidTool, 'Clear', 'textarea[aria-label="IDs to inspect"]', 'Inspect'],
+  ['curl', CurlTool, 'Clear', 'textarea:not([readonly])'],
+  ['jwt', JwtTool, 'Clear', '.jwt-token-edit'],
+  ['ssl', SslTool, 'Clear', 'textarea[aria-label="Certificates, CSRs or keys"]'],
+  ['cidr', CidrTool, 'Clear', '.cidr-panel textarea:not([readonly])', 'Summarise'],
+]
+
+it.each(cleared)('%s: Clear moves the focus to the emptied field', async (_slug, Tool, clear, selector, tab) => {
+  await open(Tool)
+  if (tab) await click(tab)
+  const field = () => host.querySelector<HTMLTextAreaElement>(selector)!
+  await type(field(), 'mine')
+  button(clear)!.focus()
+  await click(clear)
+  expect(field().value).toBe('')
+  expect(document.activeElement).toBe(field())
+})
+
+it.each([['hash', HashTool], ['binary', BinaryTool]] as const)('%s: so does Clear over an open file, which hid the field', async (_slug, Tool) => {
+  await open(Tool)
+  const input = host.querySelector<HTMLInputElement>('input[type="file"]')!
+  const file = new File([], `${'a long name '.repeat(6)}.bin`)
+  file.arrayBuffer = async () => new Uint8Array([1, 2]).buffer
+  Object.defineProperty(input, 'files', { value: [file] })
+  await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+  expect(host.querySelector('textarea:not([readonly])[aria-label^="Text"], textarea[aria-label^="Bytes"]')).toBeNull()
+  await click('Clear')
+  expect(document.activeElement?.tagName).toBe('TEXTAREA')
+  expect(toast()).toBe('Input cleared Undo')
+})
+
+it('shortens a long file name in the toast, never its start or extension', async () => {
+  await open(DiffTool)
+  await type(host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Original text"]')!, 'mine')
+  const input = host.querySelector<HTMLInputElement>('input[type="file"]')!
+  const file = new File([], `quarterly-${'x'.repeat(60)}-final.txt`)
+  file.text = async () => 'theirs'
+  Object.defineProperty(input, 'files', { value: [file] })
+  await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+  expect(toast()).toBe('Opened quarterly-xxxxxxxxxxx…-final.txt Undo')
+  expect(shortName('short.txt')).toBe('short.txt')
+  expect(shortName(`${'ü'.repeat(28)}.txt`)).toBe(`${'ü'.repeat(28)}.txt`)
+  expect([...shortName(`${'🙂'.repeat(40)}.txt`)]).toHaveLength(32)
 })
 
 it('codec: keeps no text that decodes to a secret, and no settings meant for it', async () => {

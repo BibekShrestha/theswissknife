@@ -3,6 +3,7 @@ import { ToolHeader } from '../../shell/ToolHeader'
 import { Toast } from '../../shell/Toast'
 import { useCopy } from '../../shell/useCopy'
 import { useDraft } from '../../shell/useDraft'
+import { shortName } from '../../shell/shortName'
 import { useToast } from '../../shell/useToast'
 import type { InferOptions, InferResult, Target } from './engine'
 import type { PythonFlavor } from './emit/python'
@@ -42,6 +43,7 @@ export default function JsonTypesTool() {
   const [busy, setBusy] = useState(false)
   const runner = useRef<ReturnType<typeof createInferRunner> | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const latestInput = useRef(input) // a file is read while the text can still change
   latestInput.current = input
   const { toast, showToast, dismissToast } = useToast()
@@ -93,7 +95,7 @@ export default function JsonTypesTool() {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
-    const message = `Read ${file.name} (${file.size.toLocaleString()} bytes) — it stays on this device`
+    const message = `Read ${shortName(file.name)} (${file.size.toLocaleString()} bytes) — it stays on this device`
     if (!replaceInput(message, await file.text())) showToast(message)
   }
 
@@ -135,11 +137,12 @@ export default function JsonTypesTool() {
                 </button>
                 <input ref={fileInput} type="file" accept=".json,.jsonl,.ndjson,application/json,text/plain" hidden onChange={(event) => void openFile(event)} />
                 <button type="button" onClick={() => replaceInput('Sample loaded', SAMPLE)} disabled={input === SAMPLE}>Sample</button>
-                <button type="button" onClick={() => replaceInput('Input cleared', '')} disabled={!input} aria-label="Clear" title="Clear">
+                <button type="button" onClick={() => { replaceInput('Input cleared', ''); inputRef.current?.focus() }} disabled={!input} aria-label="Clear" title="Clear">
                   <span className="material-symbols-outlined" aria-hidden>close</span>
                 </button>
               </header>
               <textarea
+                ref={inputRef}
                 value={input}
                 onChange={(event) => { dismissToast(); setInput(event.target.value) }}
                 onPaste={(event) => { if (input === SAMPLE) event.currentTarget.select() }}

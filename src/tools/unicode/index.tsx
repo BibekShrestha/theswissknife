@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { Toast } from '../../shell/Toast'
 import { useCopy } from '../../shell/useCopy'
@@ -37,6 +37,7 @@ const SEVERITY_LABEL: Record<Severity, string> = { danger: 'Risky', warn: 'Check
 export default function UnicodeTool() {
   const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const [input, setInput] = useDraft('unicode.input', SAMPLE)
   const [settled, setSettled] = useState(input)
   const [escapes, setEscapes] = useDraft('unicode.escapes', false)
@@ -128,11 +129,12 @@ export default function UnicodeTool() {
                 <span>Decode escapes</span>
               </label>
               <button onClick={() => replaceInput('Sample loaded', SAMPLE)} disabled={input === SAMPLE}>Sample</button>
-              <button onClick={() => replaceInput('Input cleared', '')} disabled={!input} aria-label="Clear" title="Clear">
+              <button onClick={() => { replaceInput('Input cleared', ''); inputRef.current?.focus() }} disabled={!input} aria-label="Clear" title="Clear">
                 <span className="material-symbols-outlined" aria-hidden>close</span>
               </button>
             </header>
             <textarea
+              ref={inputRef}
               value={input}
               onChange={(event) => { dismissToast(); setInput(event.target.value) }}
               onPaste={(event) => { if (input === SAMPLE) event.currentTarget.select() }}

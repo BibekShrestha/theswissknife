@@ -3,6 +3,7 @@ import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
 import { useDraft } from '../../shell/useDraft'
+import { shortName } from '../../shell/shortName'
 import { useToast, type ToastAction } from '../../shell/useToast'
 import { buildHtml, fileBase } from './doc/buildHtml'
 import { buildCss, MARGINS, PAPERS, THEMES, type DocSettings } from './doc/docTheme'
@@ -278,7 +279,7 @@ export default function MarkdownTool() {
     if (!file) return false
     if (file.size > MAX_FILE) { showToast('That file is over 5 MB — too large to preview comfortably'); return false }
     const text = await file.text()
-    if (text.includes('\u0000')) { showToast(`${file.name} does not look like a text file`); return false }
+    if (text.includes('\u0000')) { showToast(`${shortName(file.name)} does not look like a text file`); return false }
     // As the editor will hold it, or taking it in would look like an edit.
     setDoc(text.replace(/\r\n?/g, '\n'))
     return true
@@ -288,12 +289,12 @@ export default function MarkdownTool() {
   const takeFiles = async (list: File[], at: number | null, open = true) => {
     const main = open ? list.find(isMarkdown) : undefined
     if (main && !await openFile(main)) return
-    const said = main ? [`Opened ${main.name}`] : []
+    const said = main ? [`Opened ${shortName(main.name)}`] : []
     const added: LocalFile[] = []
     const tooBig: string[] = []
     for (const file of list) {
       if (file === main) continue
-      if (file.size > MAX_ATTACHMENT) { tooBig.push(file.name); continue }
+      if (file.size > MAX_ATTACHMENT) { tooBig.push(shortName(file.name)); continue }
       const path = file.webkitRelativePath || file.name
       if (added.some((f) => f.path === path)) continue
       added.push({ path, name: file.name, type: file.type, size: file.size, file, url: URL.createObjectURL(file) })
@@ -301,7 +302,7 @@ export default function MarkdownTool() {
     if (added.length) {
       // The ones replaced keep their blob: URLs, since Undo may bring them back.
       setFiles([...files.filter((f) => !added.some((a) => a.path === f.path)), ...added])
-      said.push(`${main ? 'attached' : 'Attached'} ${added.length === 1 ? added[0].name : `${added.length} files`}`)
+      said.push(`${main ? 'attached' : 'Attached'} ${added.length === 1 ? shortName(added[0].name) : `${added.length} files`}`)
       // Files the document doesn't mention yet get a reference where they were dropped.
       const refs = main ? [] : added.filter((f) => !doc.includes(f.name) && !doc.includes(encodeURIComponent(f.name))).map(markdownRef)
       if (refs.length) editorRef.current?.insert(refs.join('\n'), at ?? undefined)
@@ -387,7 +388,7 @@ export default function MarkdownTool() {
         <button onClick={() => void exportHtml()} disabled={busy !== '' || !rendered} title="Download one self-contained .html file"><span className="material-symbols-outlined" aria-hidden>{busy === 'html' ? 'hourglass_top' : 'download'}</span><span className="md-btn-label">Export HTML</span></button>
         <button className="md-primary" onClick={() => void print()} disabled={busy !== '' || !rendered} title="Print, or Save as PDF from the dialog"><span className="material-symbols-outlined" aria-hidden>picture_as_pdf</span><span className="md-btn-label">Print / PDF</span></button>
       </ToolHeader>
-      <input ref={fileRef} type="file" accept=".md,.markdown,.mdown,.txt,text/markdown,text/plain" hidden onChange={(e) => { const f = e.target.files?.[0]; void openFile(f).then((ok) => ok && showToast(`Opened ${f!.name}`, undo())); e.target.value = '' }} />
+      <input ref={fileRef} type="file" accept=".md,.markdown,.mdown,.txt,text/markdown,text/plain" hidden onChange={(e) => { const f = e.target.files?.[0]; void openFile(f).then((ok) => ok && showToast(`Opened ${shortName(f!.name)}`, undo())); e.target.value = '' }} />
       <input ref={attachRef} type="file" multiple hidden onChange={(e) => { void takeFiles([...e.target.files ?? []], null, false); e.target.value = '' }} />
 
       {setupOpen && (

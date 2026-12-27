@@ -85,6 +85,8 @@ missing from any of them, including the README table.
   - `secret.ts`: `holdsSecret(text)` — does it contain a recognisable secret?
     `useDraft` already asks for every draft; call it only to keep part of a
     form (QR).
+  - `shortName.ts`: `shortName(fileName)` — for a file name in a toast: at most
+    32 characters, the middle cut.
   - `handoff.ts`: `sendTo(slug, { name, text?, bytes?, type? })` hands one
     payload to another tool and navigates there; that tool calls
     `takeHandoff(slug)` on mount (single use, memory only — never the URL or
@@ -114,7 +116,8 @@ missing from any of them, including the README table.
     replace something the user made, show a toast with Undo that restores
     everything they changed; editing the input dismisses it, so Undo never
     overwrites newer work. Clear moves the focus to the emptied field: its own
-    button is disabled by then.
+    button is disabled by then. Where an open file hides that field, clear in
+    `flushSync` first.
   - *Leaving a tool* keeps its input (`useDraft`) in memory until reload. Not
     kept:
     - what fields and tools made for secrets hold: OTP, JWT, cURL commands, the
