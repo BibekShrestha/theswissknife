@@ -175,6 +175,21 @@ export function buildPayload(preset: PresetId, f: Fields): PayloadResult {
   }
 }
 
+/**
+ * Formats whose job is to carry a secret, wherever they sit in the text: OTP
+ * seeds, Wi-Fi passwords, private keys (PEM, WireGuard), and logins or tokens
+ * in a link. Errs towards yes. A password in plain prose can't be told apart.
+ */
+export function holdsSecret(text: string): boolean {
+  // otpauth: may itself be a parameter of a link.
+  const plain = text.replace(/%([0-7][0-9a-f])/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+  return /otpauth(?:-migration)?:/i.test(plain)
+    || (/WIFI:/i.test(plain) && /[:;]\s*P:/i.test(plain))
+    || /private[ _-]?key/i.test(plain)
+    || /:\/\/[^\s/?#@]+@/.test(plain)
+    || /[?&#](?:\w+[_-])?(?:token|secret|password|passwd)=/i.test(plain)
+}
+
 const clip = (s: string, n = 80) => (s.length > n ? `${s.slice(0, n)}…` : s)
 
 /**

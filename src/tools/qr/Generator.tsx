@@ -5,7 +5,7 @@ import { useCopy } from '../../shell/useCopy'
 import { useDraft } from '../../shell/useDraft'
 import type { useToast } from '../../shell/useToast'
 import { BATCH_LIMIT, parseBatch } from './batch'
-import { accessibleLabel, buildPayload, presets, redactPayload, type Fields, type PresetId } from './payload'
+import { accessibleLabel, buildPayload, holdsSecret, presets, redactPayload, type Fields, type PresetId } from './payload'
 import type { Form } from './scan/parse'
 import {
   canvasBlob, capacity, colorWarnings, dataSize, drawCanvas, drawQr, ECC_LEVELS, encodeQr, logoRisk, toSvg, utf8Length,
@@ -64,12 +64,12 @@ const INITIAL_FIELDS: Record<PresetId, Fields> = {
 
 const SAMPLE_BATCH = 'https://theswissknife.com/qr\nhttps://theswissknife.com/jq\nhttps://theswissknife.com/jwt'
 
-/** What may outlast a visit to another tool: everything but Wi-Fi passwords, in their own field or in a payload. */
-const holdsPassword = (text = '') => /WIFI:/i.test(text) && /[:;]P:/i.test(text)
-const keptFields = (fields: Record<PresetId, Fields>): Record<PresetId, Fields> => {
-  const { password: _, ...wifi } = fields.wifi
-  return { ...fields, wifi, text: holdsPassword(fields.text.text) ? INITIAL_FIELDS.text : fields.text }
-}
+/** What may outlast a visit to another tool: everything but the Wi-Fi password and any field holding a secret. */
+const keptFields = (fields: Record<PresetId, Fields>) =>
+  Object.fromEntries(Object.entries(fields).map(([preset, form]) => [preset, {
+    ...INITIAL_FIELDS[preset as PresetId],
+    ...Object.fromEntries(Object.entries(form).filter(([key, value]) => key !== 'password' && !holdsSecret(value))),
+  }])) as Record<PresetId, Fields>
 
 interface FieldDef {
   key: string
@@ -177,7 +177,7 @@ export default function Generator({ showToast, dismissToast, load }: Pick<Return
   const [logo, setLogo] = useDraft<Logo | null>('qr.logo', null)
   const [draftBatch, setDraftBatch] = useDraft('qr.batch', SAMPLE_BATCH)
   const [batchText, setBatchText] = useState(draftBatch)
-  useEffect(() => setDraftBatch(holdsPassword(batchText) ? SAMPLE_BATCH : batchText), [batchText, setDraftBatch])
+  useEffect(() => setDraftBatch(holdsSecret(batchText) ? SAMPLE_BATCH : batchText), [batchText, setDraftBatch])
   const [busy, setBusy] = useState(false)
   const [scan, setScan] = useState<Scan>({ state: 'idle' })
   const [showSecret, setShowSecret] = useState(false)

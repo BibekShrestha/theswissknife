@@ -129,9 +129,9 @@ describe('the content', () => {
   const text = () => host.querySelector<HTMLTextAreaElement>('.qr-text')!
   const tab = (name: string) => act(() => [...host.querySelectorAll<HTMLButtonElement>('.qr-presets button, .qr-mode button')].find((b) => b.textContent!.endsWith(name))!.click())
   const labelled = (name: string) => [...host.querySelectorAll('.qr-field')].find((f) => f.textContent!.startsWith(name))!.querySelector('input')!
-  const write = (value: string) => act(() => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(text(), value)
-    text().dispatchEvent(new Event('input', { bubbles: true }))
+  const write = (value: string, box = text()) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, value)
+    box.dispatchEvent(new Event('input', { bubbles: true }))
   })
   const reopen = () => {
     act(() => root.unmount())
@@ -171,6 +171,47 @@ describe('the content', () => {
     expect(host.innerHTML).not.toContain('hunter22')
     tab('Single')
     expect(text().value).toBe('https://theswissknife.com')
+  })
+
+  it.each([
+    'otpauth://totp/Test:a?secret=JBSWY3DP&issuer=Test',
+    '  OTPAUTH://TOTP/Test:a?secret=JBSWY3DP ',
+    'my code: otpauth://hotp/Test?secret=JBSWY3DP&counter=1 (keep)',
+    'otpauth-migration://offline?data=JBSWY3DP',
+    'Otpauth-Migration://offline?data=JBSWY3DP',
+    'https://example.com/qr?text=otpauth%3A%2F%2Ftotp%2FTest%3Fsecret%3DJBSWY3DP',
+    'wifi:s:Home;t:WPA;p:JBSWY3DP;;',
+    '-----BEGIN PRIVATE KEY-----\nJBSWY3DP\n-----END PRIVATE KEY-----',
+    '[Interface]\nPrivateKey = JBSWY3DP=\nAddress = 10.0.0.2/32',
+    'https://me:JBSWY3DP@example.com/',
+    'https://example.com/login?access_token=JBSWY3DP',
+  ])('keeps no secret for the next visit: %s', (secret) => {
+    const load = { preset: 'text' as const, fields: { text: secret }, exact: true }
+    act(() => root.render(<Generator showToast={() => undefined} dismissToast={() => undefined} load={load} />)) // scanned
+    expect(text().value).toBe(secret)
+    reopen()
+    expect(text().value).toBe('https://theswissknife.com')
+    write(secret)
+    tab('SMS')
+    const message = () => host.querySelector<HTMLTextAreaElement>('.qr-form textarea')!
+    write(secret, message())
+    reopen()
+    expect(message().value).toBe('')
+    tab('Text / URL')
+    expect(text().value).toBe('https://theswissknife.com')
+    tab('Batch')
+    write(`a\thttps://example.com\nb\t${secret}`)
+    reopen()
+    expect(text().value).toContain('https://theswissknife.com/qr')
+    expect(host.innerHTML).not.toContain('JBSWY3DP')
+    expect(JSON.stringify(localStorage)).not.toContain('JBSWY3DP')
+  })
+
+  it.each(['https://example.com/menu?ref=table#top', 'Ask for the key at the desk: WIFI: free', 'me@example.com', 'https://medium.com/@me'])('keeps %s', (value) => {
+    mount()
+    write(value)
+    reopen()
+    expect(text().value).toBe(value)
   })
 
   it('can undo a scanned code loaded over what was typed', () => {
