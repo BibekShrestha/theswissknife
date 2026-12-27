@@ -39,11 +39,11 @@ export default function ImageTool() {
         }
       >
         {active && (
-          <button type="button" className="image-btn" onClick={() => setScreen(null)}>
+          <button type="button" className="image-btn" onClick={() => setScreen(null)} aria-label="All image tools" title="All image tools">
             <span className="material-symbols-outlined" aria-hidden>
               apps
             </span>
-            All image tools
+            <span className="image-btn-label">All image tools</span>
           </button>
         )}
       </ToolHeader>

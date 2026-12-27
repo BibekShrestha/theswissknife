@@ -29,9 +29,13 @@ row). To add one:
    `category`, and a `load: () => import(...)` thunk). That dynamic import is
    what makes the tool a lazy chunk. `category` must be one of the ids in
    `categories` in `src/shell/Landing.tsx`.
-3. Add its one-line `tagline` to `src/shell/tool-copy.ts`, keyed by slug. It is
-   kept out of the registry because the registry ships in the entry chunk;
-   the palette and search load taglines lazily.
+3. Add its one-line tagline to `taglines` and its search words to `keywords`
+   in `src/shell/tool-copy.ts`, keyed by slug, and an everyday query or two to
+   `src/shell/search-queries.test.tsx`. Keywords are what people type that the
+   name doesn't say, only for things the tool really does, most important
+   first; a listed phrase ("json to csv") lifts the tool for that query. Both
+   are kept out of the registry because the registry ships in the entry chunk;
+   the search loads them lazily.
 4. Add a row to the tool table in `README.md` — `| <name> | [/<slug>](https://theswissknife.com/<slug>) | … |`,
    with `<name>` exactly as in the registry.
 
@@ -51,11 +55,17 @@ missing from any of them, including the README table.
   their own folder and these `src/shell/` modules:
   - `router.ts`: `Link`/`navigate`/`usePath`
   - `theme.ts`: `useTheme`
-  - `ToolHeader.tsx`: the shared toolbar (menu, home mark, brand, ⌘K search,
-    GitHub, theme toggle). Pass `brand` (rendered as the page's `<h1>`, so a
-    tool's own titles start at `<h2>`), optional `localLabel`, optional
-    `beforeSwitcher` (tabs, badges) and `children` (action buttons after the
-    spacer).
+  - `ToolHeader.tsx`: the shared toolbar (menu, brand, ⌘K search, GitHub,
+    theme toggle). Pass `brand` (rendered as the page's `<h1>`, so a tool's
+    own titles start at `<h2>`), optional `localLabel` (the badge), optional
+    `beforeSwitcher` (mode tabs only) and `children` (action buttons after the
+    spacer). It is one 52 px row at every width: from 1300 px down there is
+    no badge and search is an icon; from 960 px down the sidebar is a drawer
+    that holds home, GitHub and the theme toggle, and the mode tabs get a
+    second row to themselves. Actions must fit beside the brand at 375 px
+    (icon only there, with an `aria-label` or `title`), and tool CSS never
+    styles `.shell-*` or a bare `button` under the tool's root
+    (`toolbar-css.test.ts`).
   - `useToast.ts`: `{ toast, showToast, dismissToast }` — 4 s toast state.
     `showToast(message, { label, run })` adds a button and stays 8 s.
   - `Toast.tsx`: render the state as `<Toast message={toast} />`, always
@@ -73,7 +83,8 @@ missing from any of them, including the README table.
     from the target and after 30 s).
 
   Everything else in `shell/` (App, Landing, Knife, ToolSidebar, CommandPalette,
-  palette, sidebar, BladeMark, ErrorBoundary, pwa, taglines, tool-copy) is
+  palette, search, useToolSearch, sidebar, SiteControls, BladeMark, ErrorBoundary,
+  pwa, tool-copy) is
   shell-internal; App
   already wraps every tool in `ErrorBoundary` and `Suspense`.
 - **Keep the shell tiny.** Shared additions must be generic UI patterns (toast,
@@ -87,7 +98,8 @@ missing from any of them, including the README table.
 - **The same job works the same way in every tool:**
   - *Samples.* Pasting into an untouched sample replaces it; select it in
     `onPaste` and let the browser paste, so ⌘Z still works. Don't select on
-    focus. Tools made of several number fields start empty, with placeholders.
+    focus. A sample that was only swapped is still untouched. Tools made of
+    several number fields start empty, with placeholders.
   - *Sample and Clear* sit in the input panel's header, not the toolbar:
     "Sample" as a word, Clear as a close icon with that name. Both, when they
     replace something the user made, show a toast with Undo that restores
@@ -106,16 +118,17 @@ missing from any of them, including the README table.
   - *Phones.* Input, answer, options, help, in that order; fields 16px
     (theme.css does this; `--field-fs` for larger), targets at least 40px.
   - *Number fields* keep what is typed and apply limits on blur or Enter.
-  Older tools don't all do this yet; follow it when you touch one.
+  Older tools don't all do this yet; follow it when you touch one, and add a
+  tool with a sample to `src/shell/sample-clear.test.tsx`.
 - **Say only what the tool does.** Taglines, README rows and UI copy must match
   shipped behaviour — don't advertise an engine, mode or guard that isn't
   wired up.
 - **Tools must stay lazy.** Nothing outside `shell/` may be imported by
   `main.tsx`/landing. `npm run build` ends with `scripts/check-bundle.mjs`:
-  the entry chunk plus its static imports is ~75.2 KiB gz (react + shell +
+  the entry chunk plus its static imports is ~74.9 KiB gz (react + shell +
   registry) against a budget of 73.1 KiB + 0.08 KiB per tool, so registry
   lines alone never trip it. Adding a tool should move it by ~0.05 KiB (its
-  registry line; taglines load lazily); a jump of kilobytes means the tool
+  registry line; taglines and keywords load lazily); a jump of kilobytes means the tool
   leaked into the eager graph.
 - **Sub-tools within a tool must also be lazy** when there are many (PDF
   Buddy's 15 sub-tools are each a `lazy()` chunk), and so must heavy optional
@@ -153,8 +166,8 @@ the precache list built by `scripts/sw-manifest.ts`.
   follows the entry chunk's *static* import graph, so anything that leaks
   into the eager graph is downloaded by every visitor on first paint — a second
   reason the laziness rule matters. The one exception is the shell's own lazy
-  chunks (command palette, `tool-copy` taglines, `pwa`, the landing's `Knife`
-  blade fan; ~4 KB gz together):
+  chunks (command palette, `search` with the `tool-copy` taglines and keywords,
+  `pwa`, the landing's `Knife` blade fan; ~8 KB gz together):
   dynamic imports into `src/shell/` modules are precached too
   (`isShellChunk` in `vite.config.ts`), so search works offline before anyone
   has opened it. Dynamic imports into `src/tools/` never are.
@@ -229,13 +242,28 @@ the precache list built by `scripts/sw-manifest.ts`.
 ## Existing tools
 
 - `shell/Landing.tsx` — the hero (promise + search that filters the index in
-  place; Enter opens the first match, `/` focuses it, ⌘K beside it opens the
-  palette) and the tool index: a left sidebar above 880 px, the page's own
+  place; Enter opens the best match, named under the box and marked in the
+  index; `/` focuses it, ⌘K beside it opens the palette) and the tool index: a left sidebar above 880 px, the page's own
   stacked list (44 px rows) at or below it — there is no drawer. The blade
   fan (`Knife.tsx`) is artwork, shown above 1180 px only: a lazy shell chunk
   whose scaled box `.landing-knife-wrap` reserves, so nothing shifts when it
   lands. It takes `categories` as a prop because a runtime import from
   Landing is a cycle the bundler answers by splitting the entry (+0.6 KiB).
+- `shell/search.ts` — the one matcher behind the palette, the landing and
+  sidebar filters and the 404 suggestions; a lazy shell chunk. Every query word
+  (minus filler such as "to" or "file") must start a word of the name, slug,
+  category, keywords or tagline; name beats slug and keyword beats tagline, and
+  an earlier word beats a later one. Two neighbours also count as one word, in
+  the query ("x.509", "base 64") and in ours ("qrcode"), so don't list such
+  spellings. When no tool has every word, those with the most in their name and
+  keywords are returned as `partial`, and each filter says "No exact match".
+  Letter-by-letter matches in names ("jwtg") come last. The 404 page is
+  stricter: no taglines or categories, a keyword phrase counts only when the
+  path has all of it, and a word any site has in its paths (`SITE_WORDS`: add
+  yours if a new keyword is one) says nothing alone. Until the chunk arrives the
+  filters match names, slugs and categories (`useToolSearch.ts`).
+  `search-queries.test.tsx` holds the everyday queries and the tool each must
+  put first.
 
 - `tools/jq/` — jq playground: real jq 1.8.2 wasm in workers, CodeMirror
   editor with input-aware autocomplete, state shared as `#z=` (gzipped) in the
@@ -365,6 +393,10 @@ the precache list built by `scripts/sw-manifest.ts`.
   `patch.ts` writes `diff -u` output with `a/`/`b/` labels, including
   `\ No newline at end of file`; lines split on LF only and keep their CR, so
   `patch -p1` and `git apply` reproduce CRLF files (tested against both).
+  The first paste or file on a side that is empty or still the sample also
+  empties an untouched sample on the other side; with one side empty the tool
+  asks for the other text and offers "Compare with empty" instead of diffing.
+  An empty file counts as that side's text (`emptyFiles`), so it is compared.
 - `tools/time/` — Unix timestamps from seconds to nanoseconds, held as
   `bigint` nanoseconds so precision survives; local, UTC and any IANA zone.
   Fields set from the clock count as a sample, whatever unit is chosen: until
@@ -605,7 +637,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   position because the edit may re-sort or filter out its own.
 - `tools/html-table/` — parses pasted HTML with `DOMParser` (inert: no scripts
   run, nothing touches the live document), expands colspan/rowspan into a
-  grid, exports CSV, TSV, JSON or Markdown.
+  grid, exports CSV, TSV, JSON or Markdown. A pasted table is added at the
+  caret and selected; its toast carries Undo, because the paste sets the value
+  itself and the browser's undo can't reach back past that.
 - `tools/sqlite/` — SQLite viewer on `sql.js` (pinned; its wasm is a `?url`
   asset passed via `locateFile`, loaded inside `sqlite.worker.ts` only, so it
   is runtime-cached, never precached). `runner.ts` copies the regex runner's

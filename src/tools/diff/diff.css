@@ -85,6 +85,7 @@
 .diff-error { background: var(--err-bg); color: var(--err); }
 .diff-note { background: var(--warn-bg); border-bottom: 1px solid var(--border); color: var(--warn); }
 .diff-same { color: var(--ok); padding: 24px 14px; text-align: center; }
+.diff-waiting { align-items: center; color: var(--muted); display: flex; flex-wrap: wrap; font-size: var(--fs-sm); gap: var(--sp-2) var(--sp-3); justify-content: center; padding: 24px 14px; }
 
 .diff-grid { font: 12.5px/1.55 var(--font-mono); overflow-x: auto; }
 .diff-row { display: grid; min-width: 0; }

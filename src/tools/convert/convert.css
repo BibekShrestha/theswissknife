@@ -40,6 +40,7 @@
 .convert-pane {
   background: var(--panel);
   border: 1px solid var(--border);
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -61,11 +62,13 @@
 .convert-pane > header select { font-size: 12px; }
 .convert-pane > header button { font-size: 11px; }
 .convert-meta { color: var(--muted); font: 10px var(--font-mono); margin-left: auto; }
+/* no room for the line count beside Sample and Clear */
+@container (max-width: 440px) {
+  .convert-meta { display: none; }
+  .convert-meta + button { margin-left: auto; }
+}
 .convert-step { color: var(--accent); font: 700 10px var(--font-mono); }
 .convert-pane strong { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
-
-.convert-detect { border: 1px solid var(--border); border-radius: 999px; color: var(--ok); font: 10.5px var(--font-mono); padding: 2px 8px; }
-.convert-detect.guessed { color: var(--warn); }
 
 .convert-pane textarea {
   background: transparent;

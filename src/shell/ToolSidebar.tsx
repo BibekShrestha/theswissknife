@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { BladeMark } from './BladeMark'
 import { useModalFocus } from './focus'
 import { categories } from './Landing'
 import { tools } from './registry'
 import { Link, navigate } from './router'
-import { toolMatches, useTaglines } from './taglines'
+import { SiteControls } from './SiteControls'
+import { useToolSearch } from './useToolSearch'
 
 interface ToolSidebarProps {
   path: string
@@ -18,15 +19,28 @@ const DRAWER_MEDIA = '(max-width: 960px)'
 export function ToolSidebar({ path, open, onClose }: ToolSidebarProps) {
   const [query, setQuery] = useState('')
   const asideRef = useRef<HTMLElement>(null)
-  const taglines = useTaglines(query)
+  const { found, partial } = useToolSearch(query)
   useModalFocus(asideRef, open, { onEscape: onClose, media: DRAWER_MEDIA, initial: 'container' })
+
+  // Centre the open tool's row when it is out of sight, by the list's own
+  // scrollTop: scrollIntoView could also move the page. The list is the row's
+  // offsetParent (position: relative in theme.css). A filtered list shows its
+  // own top; clearing the filter brings the row back.
+  useLayoutEffect(() => {
+    if (query) return
+    const row = asideRef.current?.querySelector<HTMLElement>('.active')
+    const list = row?.offsetParent
+    if (!list) return
+    const top = row.offsetTop - list.scrollTop
+    if (top < 0 || top + row.offsetHeight > list.clientHeight) list.scrollTop += top - list.clientHeight / 2
+  }, [path, !query])
 
   // Each category keeps its own number while filtering, so "06 PDF" stays 06.
   const groups = categories
     .map((category, index) => ({
       category,
       number: index + 1,
-      list: tools.filter((tool) => tool.category === category.id && toolMatches(tool, query, taglines, category.name)),
+      list: tools.filter((tool) => tool.category === category.id && found.includes(tool)),
     }))
     .filter(({ list }) => list.length)
 
@@ -45,6 +59,9 @@ export function ToolSidebar({ path, open, onClose }: ToolSidebarProps) {
           <span><BladeMark /></span>
           <span><strong>The Swiss Knife</strong><small>theswissknife.com</small></span>
         </Link>
+        <button type="button" className="tool-sidebar-close" onClick={onClose} aria-label="Close tool index">
+          <span className="material-symbols-outlined" aria-hidden>close</span>
+        </button>
 
         <label className="tool-sidebar-filter">
           <span className="material-symbols-outlined" aria-hidden>search</span>
@@ -53,6 +70,7 @@ export function ToolSidebar({ path, open, onClose }: ToolSidebarProps) {
         </label>
 
         <nav className="tool-sidebar-list" aria-label="Tools">
+          {partial && <p className="tool-sidebar-note">No exact match. Closest tools:</p>}
           {groups.length ? groups.map(({ category, number, list }) => (
             <section key={category.id}>
               <div className="tool-sidebar-heading">
@@ -76,6 +94,7 @@ export function ToolSidebar({ path, open, onClose }: ToolSidebarProps) {
             Surprise me
           </button>
           <span>{tools.length} tools</span>
+          <SiteControls />
         </div>
       </aside>
     </>

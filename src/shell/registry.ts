@@ -7,8 +7,8 @@ import type { ComponentType } from 'react'
  * only when its route is opened.
  *
  * This file ships in the entry chunk, so it holds only what first paint
- * draws. Each tool's tagline lives in ./tool-copy.ts, which loads with the
- * palette or the first search keystroke.
+ * draws. Each tool's tagline and search keywords live in ./tool-copy.ts,
+ * which loads with the palette or the landing and sidebar filters.
  */
 
 export interface ToolMeta {

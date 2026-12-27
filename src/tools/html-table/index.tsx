@@ -1,11 +1,12 @@
-import { useDeferredValue, useMemo, useRef, useState, type ClipboardEvent } from 'react'
+import { useDeferredValue, useMemo, useRef, type ClipboardEvent } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
-import { useToast } from '../../shell/useToast'
-import { extractTables, type ExtractOptions } from './extract'
+import { useDraft } from '../../shell/useDraft'
+import { useToast, type ToastAction } from '../../shell/useToast'
+import { countTables, extractTables, type ExtractOptions } from './extract'
 import { formatHtml } from './format'
-import { pickPaste } from './paste'
+import { LOOKS_LIKE_TABLE_SOURCE, pickPaste } from './paste'
 import { cleanGrid, FILE_META, serialize, type Format, type Grid } from './serialize'
 import './html-table.css'
 
@@ -49,22 +50,25 @@ const FORMATS: [Format, string][] = [
 type HeaderMode = 'auto' | '0' | '1' | '2' | '3'
 
 export default function HtmlTableTool() {
-  const [html, setHtml] = useState('')
-  const [picked, setPicked] = useState(0)
-  const [collapseWhitespace, setCollapseWhitespace] = useState(true)
-  const [links, setLinks] = useState<ExtractOptions['links']>('text')
-  const [dropEmptyRows, setDropEmptyRows] = useState(true)
-  const [dropEmptyCols, setDropEmptyCols] = useState(true)
-  const [headerMode, setHeaderMode] = useState<HeaderMode>('auto')
-  const [format, setFormat] = useState<Format>('csv')
-  const [delimiter, setDelimiter] = useState(',')
-  const [inferTypes, setInferTypes] = useState(true)
-  const [view, setView] = useState<'text' | 'grid'>('text')
+  const [html, setHtml] = useDraft('html-table.html', '')
+  const [picked, setPicked] = useDraft('html-table.picked', 0)
+  const [collapseWhitespace, setCollapseWhitespace] = useDraft('html-table.collapse', true)
+  const [links, setLinks] = useDraft<ExtractOptions['links']>('html-table.links', 'text')
+  const [dropEmptyRows, setDropEmptyRows] = useDraft('html-table.dropRows', true)
+  const [dropEmptyCols, setDropEmptyCols] = useDraft('html-table.dropCols', true)
+  const [headerMode, setHeaderMode] = useDraft<HeaderMode>('html-table.headers', 'auto')
+  const [format, setFormat] = useDraft<Format>('html-table.format', 'csv')
+  const [delimiter, setDelimiter] = useDraft('html-table.delimiter', ',')
+  const [inferTypes, setInferTypes] = useDraft('html-table.inferTypes', true)
+  const [view, setView] = useDraft<'text' | 'grid'>('html-table.view', 'text')
 
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
   const sourceRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  // a file is read asynchronously: what it replaces is what is there when it arrives
+  const sourceNow = useRef({ html, picked })
+  sourceNow.current = { html, picked }
 
   // Parsing a whole page on every keystroke would stutter; deferring keeps
   // typing smooth and lets React drop superseded work.
@@ -109,25 +113,44 @@ export default function HtmlTableTool() {
     showToast(`Saved ${a.download}`)
   }
 
+  /** Swap the source; returns the way back when that replaced the visitor's own HTML. */
+  const replaceSource = (next: string, nextPicked = 0): ToastAction | undefined => {
+    const before = sourceNow.current
+    dismissToast()
+    setHtml(next)
+    setPicked(nextPicked)
+    if (!before.html || before.html === SAMPLE) return undefined
+    return { label: 'Undo', run: () => { setHtml(before.html); setPicked(before.picked) } }
+  }
+  const replaceAndSay = (message: string, next: string) => {
+    const undo = replaceSource(next)
+    if (undo) showToast(message, undo)
+  }
+
   /**
    * Copying a table in a browser puts real markup on the clipboard as
    * text/html — take that flavour so "copy table → paste here" just works.
    * HTML source copied from an editor is the exception (see pickPaste); the
-   * toast says which one was used.
+   * toast says which one was used, and carries Undo because setting the value
+   * here leaves the browser's own ⌘Z nothing to go back to.
    */
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (html === SAMPLE) event.currentTarget.select()
     const choice = pickPaste(event.clipboardData.getData('text/html'), event.clipboardData.getData('text/plain'))
     if (!choice) return
     event.preventDefault()
     const el = sourceRef.current
     const start = el?.selectionStart ?? html.length
     const end = el?.selectionEnd ?? html.length
-    setHtml(html.slice(0, start) + choice.text + html.slice(end))
-    setPicked(0)
+    const undo = replaceSource(
+      html.slice(0, start) + choice.text + html.slice(end),
+      LOOKS_LIKE_TABLE_SOURCE.test(choice.text) ? countTables(html.slice(0, start)) : picked,
+    )
     showToast(
       choice.flavour === 'html'
         ? 'Pasted the copied table’s HTML (text/html)'
         : 'Pasted the HTML source as plain text (text/plain)',
+      undo,
     )
   }
 
@@ -144,10 +167,7 @@ export default function HtmlTableTool() {
 
   const openFile = (file: File | undefined) => {
     if (!file) return
-    void file.text().then((text) => {
-      setHtml(text)
-      setPicked(0)
-    })
+    void file.text().then((text) => replaceAndSay(`Opened ${file.name}`, text))
   }
 
   const previewRows = cleaned.rows.slice(0, PREVIEW_ROWS)
@@ -165,16 +185,6 @@ export default function HtmlTableTool() {
         }
         localLabel="local HTML parsing"
       >
-        <button
-          onClick={() => {
-            setHtml(SAMPLE)
-            setPicked(0)
-          }}
-          aria-label="Load sample table"
-          title="Load a sample table"
-        >
-          <span className="material-symbols-outlined" aria-hidden>table_view</span>
-        </button>
         <button onClick={() => fileRef.current?.click()} aria-label="Open an HTML file" title="Open an .html file">
           <span className="material-symbols-outlined" aria-hidden>folder_open</span>
         </button>
@@ -208,7 +218,8 @@ export default function HtmlTableTool() {
               >
                 <span className="material-symbols-outlined" aria-hidden>format_indent_increase</span>
               </button>
-              <button onClick={() => setHtml('')} disabled={!html} aria-label="Clear source">
+              <button onClick={() => replaceAndSay('Sample loaded', SAMPLE)} disabled={html === SAMPLE}>Sample</button>
+              <button onClick={() => replaceAndSay('Input cleared', '')} disabled={!html} aria-label="Clear" title="Clear">
                 <span className="material-symbols-outlined" aria-hidden>close</span>
               </button>
             </header>
@@ -216,7 +227,7 @@ export default function HtmlTableTool() {
               ref={sourceRef}
               className="htable-source mono"
               value={html}
-              onChange={(event) => setHtml(event.target.value)}
+              onChange={(event) => { dismissToast(); setHtml(event.target.value) }}
               onPaste={onPaste}
               spellCheck={false}
               aria-label="HTML source"
@@ -239,7 +250,7 @@ export default function HtmlTableTool() {
                       <button
                         className={i === index ? 'on' : ''}
                         aria-pressed={i === index}
-                        onClick={() => setPicked(i)}
+                        onClick={() => { dismissToast(); setPicked(i) }}
                         title={item.caption || undefined}
                       >
                         <span className="htable-dim">
