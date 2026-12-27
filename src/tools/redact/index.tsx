@@ -66,7 +66,7 @@ export default function RedactTool() {
   const [arrived, setArrived] = useState<{ patterns: number; literals: number; mask: string } | null>(null)
   const [matched, setMatched] = useState<Matched | null>(null)
 
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
   const sourceRef = useRef<HTMLTextAreaElement>(null)
   const nextId = useRef(0)
@@ -89,6 +89,7 @@ export default function RedactTool() {
   )
 
   const applyScheme = (next: Scheme) => {
+    dismissToast()
     setMask(next.mask)
     setSpaces(next.spaces)
     setScope(next.scope)
@@ -121,6 +122,7 @@ export default function RedactTool() {
   }, [])
 
   const discardScheme = () => {
+    dismissToast()
     setMask(DEFAULT_OPTIONS.mask)
     setSpaces(DEFAULT_OPTIONS.spaces)
     setScope('all')
@@ -193,9 +195,17 @@ export default function RedactTool() {
   const slowPick = timedOut && timedOut.culprit !== null ? matched!.picks[timedOut.culprit] : null
   const maskRejected = mask !== '' && !isUsableMask(firstGrapheme(mask))
 
+  /** Sample and Clear: Undo is offered only for text the user made, and any edit withdraws it. */
+  const replaceText = (next: string, message: string) => {
+    setText(next)
+    if (text === '' || text === SAMPLE) dismissToast()
+    else showToast(message, { label: 'Undo', run: () => setText(text) })
+  }
+
   const addPick = (value: string, kind: Target['kind']) => {
     const trimmed = kind === 'literal' ? value : value.trim()
     if (!trimmed.trim()) return
+    dismissToast()
     setPicks((prev) =>
       prev.some((pick) => pick.kind === kind && pick.value === trimmed)
         ? prev
@@ -234,9 +244,7 @@ export default function RedactTool() {
         }
         localLabel="nothing leaves this tab"
       >
-        <button onClick={() => setText(SAMPLE)} aria-label="Load sample text" title="Load a sample to redact">
-          <span className="material-symbols-outlined" aria-hidden>description</span>
-        </button>
+
         <button
           onClick={() => setSharing(true)}
           aria-label="Share this scheme"
@@ -425,7 +433,10 @@ export default function RedactTool() {
                         {slow ? 'too slow' : error ? 'bad pattern' : !result ? '…' : count === 0 ? 'no match' : `${count}×`}
                       </span>
                       <button
-                        onClick={() => setPicks((prev) => prev.filter((other) => other.id !== pick.id))}
+                        onClick={() => {
+                          dismissToast()
+                          setPicks((prev) => prev.filter((other) => other.id !== pick.id))
+                        }}
                         aria-label={`Stop redacting ${pick.value}`}
                       >
                         <span className="material-symbols-outlined" aria-hidden>close</span>
@@ -434,7 +445,13 @@ export default function RedactTool() {
                   )
                 })}
                 <li>
-                  <button className="redact-clear" onClick={() => setPicks([])}>
+                  <button
+                    className="redact-clear"
+                    onClick={() => {
+                      setPicks([])
+                      showToast('Words and patterns cleared', { label: 'Undo', run: () => setPicks(picks) })
+                    }}
+                  >
                     Clear all
                   </button>
                 </li>
@@ -461,7 +478,10 @@ export default function RedactTool() {
                 {(counts.masked + counts.spaces).toLocaleString()} chars ·{' '}
                 {counts.words.toLocaleString()} words
               </span>
-              <button onClick={() => setText('')} disabled={!text} aria-label="Clear source">
+              <button onClick={() => replaceText(SAMPLE, 'Sample loaded')} disabled={text === SAMPLE} title="Load a sample to redact">
+                Sample
+              </button>
+              <button onClick={() => replaceText('', 'Source cleared')} disabled={!text} aria-label="Clear source" title="Clear source">
                 <span className="material-symbols-outlined" aria-hidden>close</span>
               </button>
             </header>
@@ -469,7 +489,13 @@ export default function RedactTool() {
               ref={sourceRef}
               className="redact-source mono"
               value={text}
-              onChange={(event) => setText(event.target.value)}
+              onChange={(event) => {
+                dismissToast()
+                setText(event.target.value)
+              }}
+              onPaste={(event) => {
+                if (text === SAMPLE) event.currentTarget.select()
+              }}
               onKeyDown={onSourceKeyDown}
               spellCheck={false}
               aria-label="Source text"
