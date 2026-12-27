@@ -146,6 +146,15 @@ describe('the landing hero search', () => {
 describe('the tool index beside a tool', () => {
   const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!
 
+  it('opens as a drawer that its own button closes', async () => {
+    await act(async () => navigate('/hash'))
+    await vi.waitFor(() => expect(button('.shell-toolbar .shell-menu-toggle')).not.toBeNull())
+    await act(async () => button('.shell-menu-toggle').click())
+    expect(document.querySelector('.tool-sidebar.open')).not.toBeNull()
+    await act(async () => button('.tool-sidebar-close').click())
+    expect(document.querySelector('.tool-sidebar.open')).toBeNull()
+  })
+
   it('keeps the drawer and toolbar theme toggles in step', async () => {
     await act(async () => navigate('/hash'))
     await vi.waitFor(() => expect(button('.shell-toolbar .theme-toggle')).not.toBeNull())
@@ -158,5 +167,26 @@ describe('the tool index beside a tool', () => {
     expect(labels()).toEqual([after, after])
     await act(async () => button('.shell-toolbar .theme-toggle').click())
     expect(labels()).toEqual([before, before])
+  })
+
+  it('scrolls the list to the open tool when its row is out of sight', async () => {
+    // jsdom has no layout: 40px rows in a 200px list.
+    const rows = () => [...document.querySelectorAll('.tool-sidebar-list a')]
+    vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockImplementation(function (this: HTMLElement) { return this.closest('nav') })
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) { return rows().indexOf(this) * 40 })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(40)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(200)
+    try {
+      await act(async () => navigate('/jq'))
+      const list = document.querySelector('.tool-sidebar-list')!
+      expect(list.scrollTop).toBe(0)
+      const slug = (i: number) => rows()[i].getAttribute('href')!
+      await act(async () => navigate(slug(10)))
+      expect(list.scrollTop).toBe(300)
+      await act(async () => navigate(slug(9)))
+      expect(list.scrollTop).toBe(300) // still in sight: no jump under the pointer
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 })

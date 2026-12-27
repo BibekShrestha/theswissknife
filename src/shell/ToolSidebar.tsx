@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { BladeMark } from './BladeMark'
 import { useModalFocus } from './focus'
 import { categories } from './Landing'
@@ -21,6 +21,17 @@ export function ToolSidebar({ path, open, onClose }: ToolSidebarProps) {
   const asideRef = useRef<HTMLElement>(null)
   const taglines = useTaglines(query)
   useModalFocus(asideRef, open, { onEscape: onClose, media: DRAWER_MEDIA, initial: 'container' })
+
+  // Centre the open tool's row when it is out of sight, by the list's own
+  // scrollTop: scrollIntoView could also move the page. The list is the row's
+  // offsetParent (position: relative in theme.css).
+  useLayoutEffect(() => {
+    const row = asideRef.current?.querySelector<HTMLElement>('.active')
+    const list = row?.offsetParent
+    if (!list) return
+    const top = row.offsetTop - list.scrollTop
+    if (top < 0 || top + row.offsetHeight > list.clientHeight) list.scrollTop += top - list.clientHeight / 2
+  }, [path])
 
   // Each category keeps its own number while filtering, so "06 PDF" stays 06.
   const groups = categories
@@ -46,6 +57,9 @@ export function ToolSidebar({ path, open, onClose }: ToolSidebarProps) {
           <span><BladeMark /></span>
           <span><strong>The Swiss Knife</strong><small>theswissknife.com</small></span>
         </Link>
+        <button type="button" className="tool-sidebar-close" onClick={onClose} aria-label="Close tool index">
+          <span className="material-symbols-outlined" aria-hidden>close</span>
+        </button>
 
         <label className="tool-sidebar-filter">
           <span className="material-symbols-outlined" aria-hidden>search</span>
