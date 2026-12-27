@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
+import { useDraft } from '../../shell/useDraft'
 import { Toast } from '../../shell/Toast'
 import { useToast } from '../../shell/useToast'
 import { DAY_NAMES, describeCron, describeField } from './describe'
@@ -23,6 +24,8 @@ const EXAMPLES: [string, string][] = [
   ['@weekly', 'macro'],
   ['0 0 30 2 *', 'never'],
 ]
+
+const isExample = (text: string) => EXAMPLES.some(([value]) => value === text)
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const wallText = (w: WallTime, weekday: number) =>
@@ -47,18 +50,19 @@ function relative(ms: number, now: number): string {
   return `in ${years} year${years === 1 ? '' : 's'}`
 }
 
-function readHash(): string {
+/** The expression a link carries, if any. */
+function readHash(): string | undefined {
   const match = /^#e=(.*)$/.exec(window.location.hash)
-  if (!match) return EXAMPLES[0][0]
-  try { return decodeURIComponent(match[1]) } catch { return EXAMPLES[0][0] }
+  if (!match) return undefined
+  try { return decodeURIComponent(match[1]) } catch { return undefined }
 }
 
 export default function CronTool() {
-  const [expr, setExpr] = useState(readHash)
-  const [zone, setZone] = useState(localZone)
-  const [count, setCount] = useState(10)
+  const [expr, setExpr] = useDraft('cron.expr', EXAMPLES[0][0], readHash())
+  const [zone, setZone] = useDraft('cron.zone', localZone)
+  const [count, setCount] = useDraft('cron.count', 10)
   const [now, setNow] = useState(() => Date.now())
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
 
   useEffect(() => {
@@ -67,15 +71,26 @@ export default function CronTool() {
   }, [])
 
   useEffect(() => {
-    const onHash = () => { if (window.location.hash.startsWith('#e=')) setExpr(readHash()) }
+    const onHash = () => {
+      const linked = readHash()
+      if (linked === undefined) return
+      dismissToast()
+      setExpr(linked)
+    }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
-  }, [])
+  }, [dismissToast, setExpr])
 
   useEffect(() => {
     const hash = `#e=${encodeURIComponent(expr)}`
     if (window.location.hash !== hash) window.history.replaceState(window.history.state, '', hash)
   }, [expr])
+
+  const pickExample = (value: string) => {
+    setExpr(value)
+    if (expr.trim() && !isExample(expr.trim())) showToast('Example loaded', { label: 'Undo', run: () => setExpr(expr) })
+    else dismissToast()
+  }
 
   const parsed = useMemo(() => parseCron(expr), [expr])
   // Recompute at minute granularity so the list rolls forward as runs pass.
@@ -114,7 +129,8 @@ export default function CronTool() {
             id="cron-expr"
             className={`cron-input mono${parsed.ok ? '' : ' cron-input-bad'}`}
             value={expr}
-            onChange={(event) => setExpr(event.target.value)}
+            onChange={(event) => { dismissToast(); setExpr(event.target.value) }}
+            onPaste={(event) => { if (isExample(expr)) event.currentTarget.select() }}
             spellCheck={false}
             autoComplete="off"
             autoCapitalize="off"
@@ -123,7 +139,7 @@ export default function CronTool() {
           />
           <div className="cron-examples" aria-label="Examples">
             {EXAMPLES.map(([value, label]) => (
-              <button key={value} type="button" className={value === expr.trim() ? 'active' : ''} onClick={() => setExpr(value)} title={label}>
+              <button key={value} type="button" className={value === expr.trim() ? 'active' : ''} onClick={() => pickExample(value)} title={label}>
                 <code>{value}</code>
               </button>
             ))}
