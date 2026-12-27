@@ -66,6 +66,9 @@ missing from any of them, including the README table.
     survives a visit to another tool; memory only, gone on reload. `incoming`
     (a share link, a hand-off) wins. Key it by slug; never for secrets. Tests
     that mount a tool more than once call `clearDrafts()`.
+    `useFragment(slug, isLink, onLink)` — for drafts that are also the URL
+    fragment: a new link wins, an entry reached by Back or Forward
+    (`history.state.shown`) never replaces newer edits.
   - `handoff.ts`: `sendTo(slug, { name, text?, bytes?, type? })` hands one
     payload to another tool and navigates there; that tool calls
     `takeHandoff(slug)` on mount (single use, memory only — never the URL or
@@ -92,7 +95,8 @@ missing from any of them, including the README table.
     "Sample" as a word, Clear as a close icon with that name. Both, when they
     replace something the user made, show a toast with Undo that restores
     everything they changed; editing the input dismisses it, so Undo never
-    overwrites newer work.
+    overwrites newer work. Clear moves the focus to the emptied field: its own
+    button is disabled by then.
   - *Leaving a tool* keeps its input (`useDraft`) until reload. Never kept: OTP
     seeds, private keys, tokens, passphrases, HMAC keys, cURL commands and the
     text being redacted.
@@ -304,9 +308,10 @@ the precache list built by `scripts/sw-manifest.ts`.
   ranges that split a surrogate pair without u/v. Share links are
   `#r=<base64url(deflate-raw(json))>` (`share.ts`, same approach as redact):
   pattern, flags, operation and replacement always; subject and test cases
-  only when ticked; inflation is capped. `copyjs.ts` writes literal and
-  constructor forms. `pcre2/` holds a scripted PCRE2 wasm build that is
-  **not** wired in yet (see its README).
+  only when ticked; inflation is capped. A link stays in the address while it
+  is edited; `regex.loaded` is what tells edits from it on Back. `copyjs.ts`
+  writes literal and constructor forms. `pcre2/` holds a scripted PCRE2 wasm
+  build that is **not** wired in yet (see its README).
 - `tools/redact/` — masks text with a block character. Segments by grapheme
   (`Intl.Segmenter`), so a family emoji is one block rather than seven, and
   reports what each space setting still leaks (word lengths above all).
@@ -516,8 +521,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   path string feeds both SVG and canvas via `Path2D`). Scan check decodes the
   render with `BarcodeDetector` where the browser has one. Only style settings
   are persisted — never content; the form is kept in memory for a visit to
-  another tool, without Wi-Fi passwords (`keptFields`). The Scan tab (`#scan`,
-  `scan/`) is a lazy chunk. `scan.worker.ts` runs ZXing-C++ (`zxing-wasm`,
+  another tool, without the Wi-Fi password and any field holding a secret
+  (`holdsSecret` in `payload.ts`: OTP and Wi-Fi payloads, private keys, logins
+  and tokens in links). The Scan tab (`#scan`, `scan/`) is a lazy chunk. `scan.worker.ts` runs ZXing-C++ (`zxing-wasm`,
   every code in the image) and, only when it finds nothing, OpenCV's WeChat
   CNN decoder (`qr-scanner-wechat`, ~2.5 MB gz, dynamically imported),
   retried on 1024 and 512 px copies because its detector is scale-sensitive
@@ -863,9 +869,7 @@ the precache list built by `scripts/sw-manifest.ts`.
   inverse; `reference.json` is pyproj's Karney polygon area and inverse
   distances (`geodesy.test.ts`: 1e-7 relative at plot scale, 1 mm on
   sides). `sketch.ts` turns an outline into a plot with sides and fan
-  diagonals from A. The dropped file never enters the fragment. The fragment
-  names only the open form, so `land.fragment` remembers the last one written
-  and a return to it (Back) shows the draft. Fragment:
+  diagonals from A. The dropped file never enters the fragment. Fragment:
   `#m=<mode>&v=<a_b_c>&u=<unit>`, or for a plot `p`/`c`/`s`/`d`/`g`/`u`
   (`share.ts`).
 - `tools/nepal-coords/` — Nepal's MUTM grid ⇄ latitude/longitude, no
