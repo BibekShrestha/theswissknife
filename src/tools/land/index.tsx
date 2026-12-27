@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ClipboardEvent } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { Toast } from '../../shell/Toast'
 import { useCopy } from '../../shell/useCopy'
+import { useDraft } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import { EarthPanel, type EarthData } from './earth/EarthPanel'
 import { ellipsoidArea } from './earth/geodesy'
@@ -11,7 +12,7 @@ import { toPlot } from './earth/sketch'
 import type { Replaced } from './plot/model'
 import { PlotEditor } from './plot/PlotEditor'
 import { solvePlot, type Solved, type Unsolved } from './plot/solve'
-import { readFragment, SIZE, START_PLOT, writeFragment, type Mode, type State } from './share'
+import { DEFAULTS, readFragment, SIZE, START_PLOT, writeFragment, type Mode, type State } from './share'
 import { div, formatQ, fromCompound, mul, parseCompound, parseDecimal, q, SYSTEMS, toCompound, UNIT, UNITS, type Q, type SystemId, type UnitId } from './units'
 import './land.css'
 
@@ -24,7 +25,7 @@ const MODES: { id: Mode; label: string }[] = [
 ]
 
 const FOOT = UNIT.ft2.m2
-/** Shown as placeholders in an empty form, and filled in by "Try …". */
+/** Shown as placeholders in an empty form, and filled in by Sample. */
 const EXAMPLE: Partial<Record<Mode, string[]>> = { hill: ['0', '4', '2', '1'], terai: ['1', '5', '10.5'], unit: ['500'] }
 const NEPALI_UNITS = new Set<UnitId>([...SYSTEMS.hill.parts, ...SYSTEMS.terai.parts])
 
@@ -81,24 +82,32 @@ function CompoundCard({ system, area, onCopy }: { system: SystemId; area: Q; onC
 }
 
 export default function LandTool() {
-  const [state, setState] = useState<State>(() => readFragment(window.location.hash))
-  const [replaced, setReplaced] = useState<Replaced[]>([])
-  const { toast, showToast } = useToast()
+  // The fragment this tool left behind says less than the draft does (no
+  // sketch while another form is open), so only a different one is read.
+  const [left, setLeft] = useDraft('land.fragment', '')
+  const [linked] = useState(() => {
+    const { hash } = window.location
+    return hash.startsWith('#m=') && hash !== left ? readFragment(hash) : undefined
+  })
+  const [state, setState] = useDraft<State>('land.state', DEFAULTS, linked)
+  const [replaced, setReplaced] = useDraft<Replaced[]>('land.replaced', [], linked && [])
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
 
   useEffect(() => {
-    const onHash = () => { if (window.location.hash.startsWith('#m=')) { setState(readFragment(window.location.hash)); setReplaced([]) } }
+    const onHash = () => { if (window.location.hash.startsWith('#m=')) { dismissToast(); setState(readFragment(window.location.hash)); setReplaced([]) } }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
-  }, [])
+  }, [setState, setReplaced, dismissToast])
 
   const fragment = writeFragment(state)
   useEffect(() => {
     if (window.location.hash !== fragment) window.history.replaceState(window.history.state, '', fragment)
-  }, [fragment])
+    setLeft(fragment)
+  }, [fragment, setLeft])
 
   const solved = useMemo(() => (state.mode === 'plot' ? solvePlot(state.plot, state.lengthUnit) : null), [state.mode, state.plot, state.lengthUnit])
-  const [earth, setEarth] = useState<EarthData | null>(null)
+  const [earth, setEarth] = useDraft<EarthData | null>('land.earth', null)
   const [earthError, setEarthError] = useState('')
   const [earthLoading, setEarthLoading] = useState(false)
   const { area, bad } = useMemo(() => areaOf(state, solved, earth), [state, solved, earth])
@@ -121,11 +130,20 @@ export default function LandTool() {
   }
 
   const empty = area !== null && area.n === 0n
-  const example = EXAMPLE[state.mode] ?? []
+  const example = EXAMPLE[state.mode]
   const untouched = state.values.every((v) => !v.trim())
+  const isExample = state.values.join('-') === example?.join('-')
+
+  /** Sample and Clear: what the user typed can be brought back until the next edit. */
+  const replaceValues = (values: string[], message: string) => {
+    setState({ ...state, values })
+    if (untouched || isExample) dismissToast()
+    else showToast(message, { label: 'Undo', run: () => setState(state) })
+  }
 
   const setMode = (mode: Mode) => {
     if (mode === state.mode) return
+    dismissToast()
     // Carry the current area into the new mode where it has an obvious form.
     let values = Array<string>(SIZE[mode]).fill('')
     if (area && !empty && (mode === 'hill' || mode === 'terai')) values = toCompound(area, mode, 4).parts
@@ -135,6 +153,7 @@ export default function LandTool() {
   }
 
   const setValue = (i: number, value: string) => {
+    dismissToast()
     const values = [...state.values]
     values[i] = value
     setState({ ...state, values })
@@ -146,6 +165,7 @@ export default function LandTool() {
     const parts = parseCompound(event.clipboardData.getData('text'), state.mode)
     if (!parts) return
     event.preventDefault()
+    dismissToast()
     setState({ ...state, values: parts })
   }
 
@@ -173,7 +193,18 @@ export default function LandTool() {
 
       <main id="main-content" className={`land-main${state.mode === 'plot' || state.mode === 'earth' ? ' is-plot' : ''}`}>
         <section className="land-pane" aria-labelledby="land-input-title">
-          <header><span className="land-step">01</span><h2 id="land-input-title">Area</h2></header>
+          <header>
+            <span className="land-step">01</span><h2 id="land-input-title">Area</h2>
+            {example && (
+              <>
+                <div className="spacer" />
+                <button onClick={() => replaceValues(example, 'Sample loaded')} disabled={isExample} title={`Fill in ${example.join('-')}`}>Sample</button>
+                <button onClick={() => replaceValues(state.values.map(() => ''), 'Input cleared')} disabled={untouched} aria-label="Clear" title="Clear">
+                  <span className="material-symbols-outlined" aria-hidden>close</span>
+                </button>
+              </>
+            )}
+          </header>
           <div className="land-body">
             <div className="land-modes" role="group" aria-label="Enter the area as">
               {MODES.map((m) => (
@@ -217,7 +248,7 @@ export default function LandTool() {
                     autoComplete="off"
                     spellCheck={false}
                     value={state.values[i] ?? ''}
-                    placeholder={untouched ? `e.g. ${example[i]}` : '0'}
+                    placeholder={untouched ? `e.g. ${example![i]}` : '0'}
                     aria-invalid={bad[i]}
                     onPaste={pasteCompound}
                     onChange={(event) => setValue(i, event.target.value)}
@@ -227,14 +258,11 @@ export default function LandTool() {
               {state.mode === 'unit' && (
                 <label className="land-field">
                   <span>Unit</span>
-                  <select value={state.unit} onChange={(event) => setState({ ...state, unit: event.target.value as UnitId })}>
+                  <select value={state.unit} onChange={(event) => { dismissToast(); setState({ ...state, unit: event.target.value as UnitId }) }}>
                     {UNITS.map((u) => <option key={u.id} value={u.id}>{u.name}{u.nepali ? ` (${u.nepali})` : ''}</option>)}
                   </select>
                 </label>
               )}
-              <button className="land-fill" onClick={() => setState({ ...state, values: untouched ? example : state.values.map(() => '') })}>
-                {untouched ? `Try ${example.join('-')}` : 'Clear'}
-              </button>
             </div>}
 
             {state.mode === 'plot' || state.mode === 'earth' ? null : bad.some(Boolean)
