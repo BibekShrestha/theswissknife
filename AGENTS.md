@@ -76,12 +76,14 @@ missing from any of them, including the README table.
     survives a visit to another tool; memory only, gone on reload. `incoming`
     (a share link, a hand-off) wins; as a function it changes only what a link
     carries. Key it `<slug>.<name>`; never for a field made for a secret, and a
-    value that turns out to hold one is dropped (below). Tests that mount a tool more than once call `clearDrafts()`.
+    value that turns out to hold one is dropped (below). Tests that mount a
+    tool more than once call `clearDrafts()`.
     `useFragment(slug, isLink, onLink)` — for drafts that are also the URL
     fragment: a new link wins, an entry reached by Back or Forward
-    (`history.state.shown`) never replaces newer edits. A link changes only the
-    fields it carries. `show(fragment, omitted?)` also takes what had no room in
-    the fragment. Hold such a tool to `src/shell/links.test.tsx`.
+    (`history.state.shown`) never replaces newer edits. A link leaves
+    alone what it doesn't carry, such as another tab or mode.
+    `show(fragment, omitted?)` also takes what had no room in the fragment.
+    Hold such a tool to `src/shell/links.test.tsx`.
   - `secret.ts`: `holdsSecret(text)` — does it contain a recognisable secret?
     `useDraft` already asks for every draft; call it only to keep part of a
     form (QR).
@@ -154,7 +156,7 @@ missing from any of them, including the README table.
   wired up.
 - **Tools must stay lazy.** Nothing outside `shell/` may be imported by
   `main.tsx`/landing. `npm run build` ends with `scripts/check-bundle.mjs`:
-  the entry chunk plus its static imports is ~74.9 KiB gz (react + shell +
+  the entry chunk plus its static imports is ~75.1 KiB gz (react + shell +
   registry) against a budget of 73.1 KiB + 0.08 KiB per tool, so registry
   lines alone never trip it. Adding a tool should move it by ~0.05 KiB (its
   registry line; taglines and keywords load lazily); a jump of kilobytes means the tool
