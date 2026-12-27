@@ -193,11 +193,15 @@
   padding: var(--sp-1) var(--sp-3);
 }
 
+/* The counts take a row of their own where they would push the buttons off theirs. */
+@media (max-width: 1450px) {
+  .jtypes-meta { flex-basis: 100%; order: 3; }
+}
+
 @media (max-width: 900px) {
   .jtypes-app { padding: var(--sp-2) var(--sp-4) var(--sp-4); }
   .jtypes-grid { grid-template-columns: minmax(0, 1fr); }
   .jtypes-out { position: static; }
   .jtypes-out-body { max-height: 70dvh; }
   .jtypes-pane textarea { min-height: 220px; }
-  .jtypes-meta { flex-basis: 100%; order: 3; }
 }
