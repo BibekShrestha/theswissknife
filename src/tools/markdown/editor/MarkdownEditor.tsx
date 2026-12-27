@@ -15,6 +15,9 @@ export interface MarkdownEditorHandle {
 
 interface Props {
   value: string
+  /** While this is still the whole document, a paste replaces it. */
+  sample: string
+  /** Called for the user's edits, not for a `value` set from outside. */
   onChange: (value: string) => void
   onScroll: () => void
   /** `at`: the document position under the drop, when there is one. */
@@ -47,11 +50,11 @@ const chrome = EditorView.theme({
   '.cm-placeholder': { color: 'var(--muted)' },
 })
 
-export default function MarkdownEditor({ value, onChange, onScroll, onDropFiles, ref }: Props) {
+export default function MarkdownEditor({ value, sample, onChange, onScroll, onDropFiles, ref }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
-  const handlers = useRef({ onChange, onScroll, onDropFiles })
-  handlers.current = { onChange, onScroll, onDropFiles }
+  const handlers = useRef({ value, onChange, onScroll, onDropFiles })
+  handlers.current = { value, onChange, onScroll, onDropFiles }
 
   useImperativeHandle(ref, () => ({
     scroller: () => viewRef.current?.scrollDOM ?? null,
@@ -79,9 +82,15 @@ export default function MarkdownEditor({ value, onChange, onScroll, onDropFiles,
           keymap.of([...historyKeymap, ...defaultKeymap, indentWithTab]),
           chrome,
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) handlers.current.onChange(update.state.doc.toString())
+            if (!update.docChanged) return
+            const text = update.state.doc.toString()
+            if (text !== handlers.current.value) handlers.current.onChange(text)
           }),
           EditorView.domEventHandlers({
+            paste: (_, view) => {
+              if (view.state.doc.toString() === sample) view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } })
+              return false
+            },
             scroll: () => handlers.current.onScroll(),
             drop: (event, view) => {
               const files = [...event.dataTransfer?.files ?? []]

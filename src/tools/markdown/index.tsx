@@ -2,7 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
-import { useToast } from '../../shell/useToast'
+import { useDraft } from '../../shell/useDraft'
+import { useToast, type ToastAction } from '../../shell/useToast'
 import { buildHtml, fileBase } from './doc/buildHtml'
 import { buildCss, MARGINS, PAPERS, THEMES, type DocSettings } from './doc/docTheme'
 import { dataUrl, formatSize, isMarkdown, localizeHtml, markdownRef, MAX_ATTACHMENT, type LocalFile } from './doc/files'
@@ -16,7 +17,7 @@ import type { RenderResult } from './render/render'
 import { createRenderRunner } from './render/runner'
 import { buildToc } from './render/toc'
 import { SAMPLE } from './sample'
-import { loadState, saveState } from './state/persist'
+import { loadState, saveState, type MdState } from './state/persist'
 import './markdown.css'
 
 const MarkdownEditor = lazy(() => import('./editor/MarkdownEditor'))
@@ -42,8 +43,11 @@ const EMPTY: RenderResult = { html: '', headings: [], title: '', hasMath: false,
 const RENDER_DEBOUNCE_MS = 120
 const spawnRenderer = () => new Worker(new URL('./render/render.worker.ts', import.meta.url), { type: 'module' })
 
+/** A document storage had no room for, so a visit to another tool doesn't lose it. */
+let unsaved: MdState | null = null
+
 export default function MarkdownTool() {
-  const initial = useMemo(() => loadState(SAMPLE), [])
+  const initial = useMemo(() => unsaved ?? loadState(SAMPLE), [])
   const [doc, setDoc] = useState(initial.doc)
   const [settings, setSettings] = useState<DocSettings>(initial.settings)
   const [split, setSplit] = useState(initial.split)
@@ -64,31 +68,47 @@ export default function MarkdownTool() {
   const [frameKey, setFrameKey] = useState(0)
   const [frameGen, setFrameGen] = useState(0)
   // Images and other files the document refers to: memory only (doc/files.ts).
-  const [files, setFiles] = useState<LocalFile[]>([])
+  const [files, setFiles] = useDraft<LocalFile[]>('markdown.files', [])
 
   const frameRef = useRef<HTMLIFrameElement>(null)
   const editorRef = useRef<MarkdownEditorHandle>(null)
   const workRef = useRef<HTMLElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const attachRef = useRef<HTMLInputElement>(null)
-  const filesRef = useRef(files)
-  filesRef.current = files
   const scrollLock = useRef<'editor' | 'frame' | null>(null)
   const runnerRef = useRef<ReturnType<typeof createRenderRunner> | null>(null)
   const seqRef = useRef(0)
   const appliedRef = useRef(0)
   const firstRender = useRef(true)
   const rebuilds = useRef(0)
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
 
   const set = (patch: Partial<DocSettings>) => setSettings((s) => ({ ...s, ...patch }))
 
   // ---- persistence (debounced) ------------------------------------------
+  const state = useMemo<MdState>(() => ({ doc, settings, split, sync }), [doc, settings, split, sync])
+  const latest = useRef(state)
+  latest.current = state
+  const saved = useRef(state)
+  // Only when something changed here: another tab may have saved a newer document.
+  const flush = useCallback(() => {
+    if (saved.current === latest.current) return
+    saved.current = latest.current
+    unsaved = saveState(latest.current) ? null : latest.current
+  }, [])
   useEffect(() => {
-    const timer = setTimeout(() => saveState({ doc, settings, split, sync }), 400)
+    const timer = setTimeout(flush, 400)
     return () => clearTimeout(timer)
-  }, [doc, settings, split, sync])
+  }, [state, flush])
+  // Leaving within the delay must not lose the last keystrokes.
+  useEffect(() => {
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [flush])
 
   // ---- render -------------------------------------------------------------
   // marked runs in a worker with a deadline (render/runner.ts): some inputs
@@ -236,17 +256,33 @@ export default function MarkdownTool() {
     }
   }, [dragging])
 
+  // ---- replacing the document ---------------------------------------------------
+  /** The way back from Clear, Sample or an opened file, if the document was the user's own. */
+  const undo = (): ToastAction | undefined =>
+    doc.trim() && doc !== SAMPLE ? { label: 'Undo', run: () => { setDoc(doc); setFiles(files) } } : undefined
+
+  const replaceDoc = (next: string, message: string) => {
+    const action = undo()
+    setDoc(next)
+    if (action) showToast(message, action)
+    else dismissToast()
+  }
+  const loadSample = () => replaceDoc(SAMPLE, 'Sample loaded')
+  const clear = () => {
+    replaceDoc('', 'Input cleared')
+    editorRef.current?.focus()
+  }
+
   // ---- files ------------------------------------------------------------------
   const openFile = async (file: File | undefined): Promise<boolean> => {
     if (!file) return false
     if (file.size > MAX_FILE) { showToast('That file is over 5 MB — too large to preview comfortably'); return false }
     const text = await file.text()
     if (text.includes('\u0000')) { showToast(`${file.name} does not look like a text file`); return false }
-    setDoc(text)
+    // As the editor will hold it, or taking it in would look like an edit.
+    setDoc(text.replace(/\r\n?/g, '\n'))
     return true
   }
-
-  useEffect(() => () => { for (const f of filesRef.current) URL.revokeObjectURL(f.url) }, [])
 
   /** With `open`, the first Markdown file opens; everything else is attached. */
   const takeFiles = async (list: File[], at: number | null, open = true) => {
@@ -263,19 +299,19 @@ export default function MarkdownTool() {
       added.push({ path, name: file.name, type: file.type, size: file.size, file, url: URL.createObjectURL(file) })
     }
     if (added.length) {
-      const kept = files.filter((f) => !added.some((a) => a.path === f.path))
-      for (const f of files) if (!kept.includes(f)) URL.revokeObjectURL(f.url)
-      setFiles([...kept, ...added])
+      // The ones replaced keep their blob: URLs, since Undo may bring them back.
+      setFiles([...files.filter((f) => !added.some((a) => a.path === f.path)), ...added])
       said.push(`${main ? 'attached' : 'Attached'} ${added.length === 1 ? added[0].name : `${added.length} files`}`)
       // Files the document doesn't mention yet get a reference where they were dropped.
       const refs = main ? [] : added.filter((f) => !doc.includes(f.name) && !doc.includes(encodeURIComponent(f.name))).map(markdownRef)
       if (refs.length) editorRef.current?.insert(refs.join('\n'), at ?? undefined)
     }
     if (tooBig.length) said.push(`${tooBig.join(', ')} ${tooBig.length === 1 ? 'is' : 'are'} over ${MAX_ATTACHMENT / 1024 / 1024} MB — not attached`)
-    if (said.length) showToast(said.join(' · '))
+    if (said.length) showToast(said.join(' · '), main && undo())
   }
 
   const removeFile = (file: LocalFile) => {
+    dismissToast()
     URL.revokeObjectURL(file.url)
     setFiles((list) => list.filter((f) => f !== file))
   }
@@ -351,7 +387,7 @@ export default function MarkdownTool() {
         <button onClick={() => void exportHtml()} disabled={busy !== '' || !rendered} title="Download one self-contained .html file"><span className="material-symbols-outlined" aria-hidden>{busy === 'html' ? 'hourglass_top' : 'download'}</span><span className="md-btn-label">Export HTML</span></button>
         <button className="md-primary" onClick={() => void print()} disabled={busy !== '' || !rendered} title="Print, or Save as PDF from the dialog"><span className="material-symbols-outlined" aria-hidden>picture_as_pdf</span><span className="md-btn-label">Print / PDF</span></button>
       </ToolHeader>
-      <input ref={fileRef} type="file" accept=".md,.markdown,.mdown,.txt,text/markdown,text/plain" hidden onChange={(e) => { const f = e.target.files?.[0]; void openFile(f).then((ok) => ok && showToast(`Opened ${f!.name}`)); e.target.value = '' }} />
+      <input ref={fileRef} type="file" accept=".md,.markdown,.mdown,.txt,text/markdown,text/plain" hidden onChange={(e) => { const f = e.target.files?.[0]; void openFile(f).then((ok) => ok && showToast(`Opened ${f!.name}`, undo())); e.target.value = '' }} />
       <input ref={attachRef} type="file" multiple hidden onChange={(e) => { void takeFiles([...e.target.files ?? []], null, false); e.target.value = '' }} />
 
       {setupOpen && (
@@ -419,9 +455,11 @@ export default function MarkdownTool() {
             <span className="md-step">01</span><strong>Markdown</strong>
             <span className="md-hint">drop a .md file and its images here</span>
             <span className="md-pane-actions">
+              <button className="md-pane-btn md-sample" onClick={loadSample} disabled={doc === SAMPLE} title="Load the sample document">Sample</button>
               <button className="md-pane-btn" onClick={() => fileRef.current?.click()} title="Open a .md file" aria-label="Open a .md file"><span className="material-symbols-outlined" aria-hidden>folder_open</span></button>
               <button className="md-pane-btn" onClick={() => attachRef.current?.click()} title="Attach images or other files the document refers to" aria-label="Attach images or files"><span className="material-symbols-outlined" aria-hidden>add_photo_alternate</span></button>
               <button className="md-pane-btn" onClick={saveMd} title="Save the Markdown source (.md)" aria-label="Save the Markdown source"><span className="material-symbols-outlined" aria-hidden>save</span></button>
+              <button className="md-pane-btn" onClick={clear} disabled={!doc} title="Clear" aria-label="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
             </span>
           </header>
           {(files.length > 0 || missing.length > 0) && (
@@ -443,7 +481,7 @@ export default function MarkdownTool() {
           )}
           <div className="md-editor">
             <Suspense fallback={<div className="md-loading">Loading editor…</div>}>
-              <MarkdownEditor ref={editorRef} value={doc} onChange={setDoc} onScroll={() => syncFrom('editor')} onDropFiles={(list, at) => void takeFiles(list, at)} />
+              <MarkdownEditor ref={editorRef} value={doc} sample={SAMPLE} onChange={(text) => { dismissToast(); setDoc(text) }} onScroll={() => syncFrom('editor')} onDropFiles={(list, at) => void takeFiles(list, at)} />
             </Suspense>
           </div>
         </section>
@@ -483,7 +521,7 @@ export default function MarkdownTool() {
                 {renderIssue.timedOut ? renderIssue.message : `The Markdown parser failed (${renderIssue.message}). Very deep nesting — thousands of > or list levels — is the usual cause.`}
                 {rendered ? ' The preview, print and export show the last version that rendered.' : ''}
               </p>
-              <button className="md-link" onClick={() => { setDoc(''); editorRef.current?.focus() }}>Clear document</button>
+              <button className="md-link" onClick={clear}>Clear document</button>
             </div>
           )}
           <iframe
@@ -509,8 +547,6 @@ export default function MarkdownTool() {
         {remoteImages && <span className="md-warn" title="This site's security policy blocks third-party requests, so remote images show only in the exported HTML">remote images: export only</span>}
         <span className="md-spacer" />
         <span className="md-muted">saved in this browser only</span>
-        <button className="md-link" onClick={() => { setDoc(''); editorRef.current?.focus() }}>Clear</button>
-        <button className="md-link" onClick={() => setDoc(SAMPLE)}>Sample</button>
       </footer>
 
       <Toast message={toast} />
