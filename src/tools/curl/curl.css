@@ -69,7 +69,7 @@
   gap: var(--sp-1);
 }
 
-.curl-icon-btn { margin-left: auto; }
+.curl-push { margin-left: auto; }
 
 .curl-seg,
 .curl-tabs {
@@ -235,6 +235,11 @@
 
 .curl-muted { color: var(--muted); font-size: var(--fs-md); margin: 0; }
 
+/* The title and buttons stay on one line; what doesn't fit goes under them. */
+@media (max-width: 1400px) {
+  .curl-detect { flex-basis: 100%; order: 2; }
+}
+
 @media (max-width: 900px) {
   .curl-app { padding: var(--sp-2) var(--sp-4) var(--sp-4); }
   .curl-grid { grid-template-columns: minmax(0, 1fr); }
@@ -243,4 +248,9 @@
   .curl-pane textarea { min-height: 220px; }
   .curl-secrets li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .curl-secrets li > span { grid-column: 1 / -1; }
+}
+
+@media (max-width: 460px) {
+  .curl-seg { order: 1; }
+  .curl-detect { flex-basis: auto; }
 }
