@@ -81,14 +81,16 @@ function CompoundCard({ system, area, onCopy }: { system: SystemId; area: Q; onC
   )
 }
 
+const carriesPlot = (hash: string) => hash.startsWith('#m=plot')
+
 export default function LandTool() {
   const { linked, show } = useFragment('land', (hash) => hash.startsWith('#m='), (hash) => {
     dismissToast()
-    setState(readFragment(hash))
-    setReplaced([])
+    setState(readFragment(hash, state))
+    if (carriesPlot(hash)) setReplaced([])
   })
-  const [state, setState] = useDraft<State>('land.state', DEFAULTS, linked ? readFragment(linked) : undefined)
-  const [replaced, setReplaced] = useDraft<Replaced[]>('land.replaced', [], linked ? [] : undefined)
+  const [state, setState] = useDraft<State>('land.state', DEFAULTS, linked === undefined ? undefined : (kept) => readFragment(linked, kept))
+  const [replaced, setReplaced] = useDraft<Replaced[]>('land.replaced', [], linked && carriesPlot(linked) ? [] : undefined)
   const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
   const firstRef = useRef<HTMLInputElement>(null)

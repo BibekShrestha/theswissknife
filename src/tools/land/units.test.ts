@@ -115,6 +115,12 @@ describe('share fragment', () => {
     expect(readFragment('#m=unit&v=2688.75&u=ft2')).toMatchObject({ values: ['2688.75'], unit: 'ft2' })
   })
 
+  it('changes only what it carries', () => {
+    const kept = { ...DEFAULTS, mode: 'unit' as const, values: ['5'], unit: 'ha' as const, plot: template(4), lengthUnit: 'm' as const }
+    expect(readFragment('#m=terai&v=1_0_0', kept)).toEqual({ ...kept, mode: 'terai', values: ['1', '0', '0'] })
+    expect(readFragment('#m=hill&v=<script>', kept)).toBe(kept)
+  })
+
   it('falls back to defaults on anything odd', () => {
     expect(readFragment('#m=nope&v=1')).toEqual(DEFAULTS)
     expect(readFragment('#m=hill&v=<script>')).toEqual(DEFAULTS)

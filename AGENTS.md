@@ -79,7 +79,9 @@ missing from any of them, including the README table.
     value that turns out to hold one is dropped (below). Tests that mount a tool more than once call `clearDrafts()`.
     `useFragment(slug, isLink, onLink)` — for drafts that are also the URL
     fragment: a new link wins, an entry reached by Back or Forward
-    (`history.state.shown`) never replaces newer edits.
+    (`history.state.shown`) never replaces newer edits. A link changes only the
+    fields it carries. `show(fragment, omitted?)` also takes what had no room in
+    the fragment. Hold such a tool to `src/shell/links.test.tsx`.
   - `secret.ts`: `holdsSecret(text)` — does it contain a recognisable secret?
     `useDraft` already asks for every draft; call it only to keep part of a
     form (QR).
@@ -774,7 +776,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   multicast / IPv6 address-space) registries — sources in its header; it
   also decodes 6to4, Teredo, NAT64 and mapped IPv4 and the multicast scope.
   Fragment: `#t=<tab>&…` with only the open tab's fields (`share.ts`), read
-  over the draft so the other tabs keep theirs.
+  over the draft so the other tabs keep theirs. A Summarise list over
+  `LIST_MAX` is not in it, so Back can't restore one: a link that replaces it
+  offers Undo.
 - `tools/json-types/` — JSON to types, hand-written (no quicktype).
   `parse.ts` splits the input into top-level documents (one JSON value,
   JSON Lines, or pretty-printed documents back to back) and reads each with
@@ -932,7 +936,7 @@ the precache list built by `scripts/sw-manifest.ts`.
   sides). `sketch.ts` turns an outline into a plot with sides and fan
   diagonals from A. The dropped file never enters the fragment. Fragment:
   `#m=<mode>&v=<a_b_c>&u=<unit>`, or for a plot `p`/`c`/`s`/`d`/`g`/`u`
-  (`share.ts`).
+  (`share.ts`); a link to the other modes leaves the sketch alone.
 - `tools/nepal-coords/` — Nepal's MUTM grid ⇄ latitude/longitude, no
   libraries. `proj.ts` is a copy of tools/kml's Krüger Transverse Mercator
   and ECEF/translation code (its header says so). `mutm.ts`: Everest 1830

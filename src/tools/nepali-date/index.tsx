@@ -16,8 +16,8 @@ const TABS: { id: Tab; label: string }[] = [
 ]
 
 export default function NepaliDateTool() {
-  const { linked, show } = useFragment('nepali-date', (hash) => /^#(d=|t=math)/.test(hash), (hash) => setState(readFragment(hash, today())))
-  const [state, setState] = useDraft<State>('nepali-date.state', () => defaults(today()), linked ? readFragment(linked, today()) : undefined)
+  const { linked, show } = useFragment('nepali-date', (hash) => /^#(d=|t=math)/.test(hash), (hash) => setState((kept) => readFragment(hash, kept)))
+  const [state, setState] = useDraft<State>('nepali-date.state', () => defaults(today()), linked === undefined ? undefined : (kept) => readFragment(linked, kept))
   const set = (patch: Partial<State>) => setState((s) => ({ ...s, ...patch }))
   const { toast, showToast } = useToast()
   const copy = useCopy(showToast)

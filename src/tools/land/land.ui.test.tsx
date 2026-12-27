@@ -210,7 +210,7 @@ describe('coming back from another tool', () => {
     expect(location.hash).toBe('#m=hill&v=5___')
   })
 
-  it('opens a link instead of them, but keeps the sketch behind its own fragment', () => {
+  it('opens a link instead of the figures, and keeps the sketch, which no other mode puts in the address', () => {
     open()
     press('Sketch a plot')
     type(side(0)!, '30')
@@ -225,7 +225,10 @@ describe('coming back from another tool', () => {
     open('#m=hill&v=0_4_2_1')
     expect(compounds()[0]).toBe('0-4-2-1')
     press('Sketch a plot')
-    expect(side(0)!.value).toBe('')
+    expect(side(0)!.value).toBe('30')
+    leave()
+    open('#m=plot&u=m')
+    expect(side(0)).toBeFalsy()
   })
 
   it('keeps an opened KML in memory, never in the address', async () => {
