@@ -3,7 +3,8 @@ import { FileDropzone } from '../components/FileDropzone'
 import { SortableFileList } from '../components/SortableFileList'
 import { ProcessedPdfActions } from '../components/ProcessedPdfActions'
 import { ErrorText } from '../components/ErrorText'
-import { describeError, PdfInputError } from '../lib/errors'
+import { useJobResult } from '../components/useJobResult'
+import { PdfInputError } from '../lib/errors'
 import { readBytes } from '../lib/files'
 import { embeddable, IMAGE_SIZES } from '../lib/shrink'
 import { formatSize } from '../lib/utils'
@@ -23,20 +24,16 @@ const MAX_IMAGE_BYTES = 200 * 1024 * 1024
 export function ImageToPdf() {
   const [files, setFiles] = useState<File[]>([])
   const [edge, setEdge] = useState<number | null>(null)
-  const [processing, setProcessing] = useState(false)
-  const [result, setResult] = useState<{ bytes: Uint8Array; files: File[]; edge: number | null } | null>(null)
-  const [error, setError] = useState('')
+  // every change to the files or their order sets a new array
+  const { run, running: processing, result, error } = useJobResult<Uint8Array | null>([files, edge])
 
   async function handleConvert() {
     if (files.length === 0) return
-    setProcessing(true)
-    setResult(null)
-    setError('')
-
-    try {
+    await run(async (replaced) => {
       // one at a time: a decoded photo takes far more memory than its file
       const inputs: { name: string; bytes: Uint8Array }[] = []
       for (const file of files) {
+        if (replaced()) return null
         const original = await readBytes(file)
         try {
           inputs.push({ name: file.name, bytes: await embeddable(original, edge) })
@@ -44,12 +41,8 @@ export function ImageToPdf() {
           throw new PdfInputError(`${file.name} could not be read as an image.`)
         }
       }
-      setResult({ bytes: await runPdfJob('image-to-pdf', { inputs }), files, edge })
-    } catch (e) {
-      setError(describeError(e))
-    } finally {
-      setProcessing(false)
-    }
+      return runPdfJob('image-to-pdf', { inputs })
+    })
   }
 
   return (
@@ -73,14 +66,13 @@ export function ImageToPdf() {
 
       <ErrorText message={error} />
 
-      {/* shown only for the files, order and size it was made from */}
-      {result && result.files === files && result.edge === edge && (
+      {result && (
         <>
           <div className="pdf-file-info">
             <span className="material-symbols-outlined" aria-hidden="true" style={{ color: 'var(--pdf-muted)' }}>storage</span>
-            <span>{formatSize(files.reduce((sum, f) => sum + f.size, 0))} of images → {formatSize(result.bytes.length)} PDF</span>
+            <span>{formatSize(files.reduce((sum, f) => sum + f.size, 0))} of images → {formatSize(result.length)} PDF</span>
           </div>
-          <ProcessedPdfActions fileName="images.pdf" outputBytes={result.bytes} />
+          <ProcessedPdfActions fileName="images.pdf" outputBytes={result} />
         </>
       )}
     </div>

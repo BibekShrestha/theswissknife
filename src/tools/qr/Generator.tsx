@@ -169,6 +169,9 @@ export default function Generator({ showToast, load }: { showToast: (message: st
   /** Custom… was picked; a remembered size that isn't a preset shows the px box without it. */
   const [customPx, setCustomPx] = useState(false)
   const showPx = customPx || !PRESET_PX.includes(settings.px)
+  /** The size being typed: warnings follow it, so applying it on blur can't move Download from under the click. */
+  const [pxDraft, setPxDraft] = useState<number | null>(null)
+  const warnPx = pxDraft ?? settings.px
   const pxRef = useRef<HTMLInputElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const copy = useCopy(showToast)
@@ -285,9 +288,9 @@ export default function Generator({ showToast, load }: { showToast: (message: st
       if (!settings.logoPlate) out.push('Without a plate the logo sits on top of live modules — scanners must recover them as errors')
     }
     if (style.margin < 2) out.push('Quiet zone under 2 modules — the spec asks for 4; scanners may not find the edge')
-    if (drawing && settings.px / drawing.dim < 3) out.push(`Only ${(settings.px / drawing.dim).toFixed(1)} px per module at ${settings.px}px — increase the size`)
+    if (drawing && warnPx / drawing.dim < 3) out.push(`Only ${(warnPx / drawing.dim).toFixed(1)} px per module at ${warnPx}px — increase the size`)
     return out
-  }, [style, logo, code, settings.logoScale, settings.logoPlate, settings.px, drawing])
+  }, [style, logo, code, settings.logoScale, settings.logoPlate, warnPx, drawing])
 
   const batch = useMemo(() => mode === 'batch' ? parseBatch(batchText) : [], [mode, batchText])
   const batchRows = useMemo(() => batch.slice(0, BATCH_LIMIT).map((item) => ({ ...item, ...encodeQr(item.content, enc) })), [batch, enc])
@@ -435,7 +438,7 @@ export default function Generator({ showToast, load }: { showToast: (message: st
             </Group>
           </div>
           <div className="qr-reset-all">
-            <button className="qr-link" onClick={() => { setSettings(DEFAULTS); setCustomPx(false); setLogo(null) }}>Reset all customisation</button>
+            <button className="qr-link" onClick={() => { setSettings(DEFAULTS); setCustomPx(false); setPxDraft(null); setLogo(null) }}>Reset all customisation</button>
           </div>
         </Panel>
       </div>
@@ -499,6 +502,7 @@ export default function Generator({ showToast, load }: { showToast: (message: st
                 value={showPx ? 'custom' : settings.px}
                 onChange={(e) => {
                   setCustomPx(e.target.value === 'custom')
+                  setPxDraft(null)
                   if (e.target.value !== 'custom') update({ px: Number(e.target.value) })
                 }}
               >
@@ -506,7 +510,7 @@ export default function Generator({ showToast, load }: { showToast: (message: st
                 <option value="custom">Custom…</option>
               </select>
             </label>
-            {showPx && <NumberField label="px" ariaLabel="Exact size in pixels" value={settings.px} min={64} max={8192} onChange={(px) => update({ px })} inputRef={pxRef} />}
+            {showPx && <NumberField label="px" ariaLabel="Exact size in pixels" value={settings.px} min={64} max={8192} onChange={(px) => update({ px })} onDraft={setPxDraft} inputRef={pxRef} />}
           </div>
           {mode === 'single' ? (
             <>

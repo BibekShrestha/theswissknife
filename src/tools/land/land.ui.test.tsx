@@ -111,6 +111,56 @@ describe('undo in the plot sketch', () => {
     expect(sides()).toEqual(measured)
   })
 
+  it('brings back the unit it was measured in', () => {
+    const area = '2,400 ft²'
+    ;['40', '60', '40', '60'].forEach((v, i) => type(side(i)!, v))
+    expect(host.textContent).toContain(area)
+    const before = compounds()
+
+    press('Clear')
+    press('metres')
+    press('Undo')
+    expect(host.textContent).toContain(area)
+    expect(compounds()).toEqual(before)
+    expect(button('feet')!.getAttribute('aria-pressed')).toBe('true')
+    expect(location.hash).not.toContain('u=m')
+
+    type(start(), '3')
+    press('metres')
+    press('Undo')
+    expect(compounds()).toEqual(before)
+
+    // drawing taken back step by step keeps the unit in use
+    press('metres')
+    press('Undo')
+    expect(button('metres')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('leaves the unit alone when the plot brought back has no lengths', () => {
+    measured.forEach((_, i) => type(side(i)!, ''))
+    type(start(), '3')
+    press('metres')
+    press('Undo')
+    expect(sides()).toEqual(['', '', '', ''])
+    expect(button('metres')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('brings it back after an outline from Google Earth in another unit', async () => {
+    const before = compounds()
+    press('From Google Earth')
+    const kml = '<kml><Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>85.32,27.71 85.321,27.71 85.321,27.711 85.32,27.711 85.32,27.71</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></kml>'
+    const input = host.querySelector<HTMLInputElement>('input[type=file]')!
+    Object.defineProperty(input, 'files', { configurable: true, value: [{ name: 'plot.kml', arrayBuffer: async () => new TextEncoder().encode(kml).buffer }] })
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 30)) })
+    press('Edit as sketch')
+    expect(sides()).not.toEqual(measured)
+    press('metres')
+    press('Undo')
+    expect(sides()).toEqual(measured)
+    expect(button('feet')!.getAttribute('aria-pressed')).toBe('true')
+    expect(compounds()).toEqual(before)
+  })
+
   it('still takes back later drawing first', () => {
     type(start(), '3')
     type(side(0)!, '12')

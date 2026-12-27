@@ -187,7 +187,7 @@ export default function LandTool() {
                 unit={state.lengthUnit}
                 result={solved}
                 replaced={replaced}
-                onChange={(plot, next) => { setState((s) => ({ ...s, plot })); if (next) setReplaced(next) }}
+                onChange={(plot, next, unit) => { setState((s) => ({ ...s, plot, lengthUnit: unit ?? s.lengthUnit })); if (next) setReplaced(next) }}
                 onUnit={(lengthUnit) => setState((s) => ({ ...s, lengthUnit }))}
               />
             )}
@@ -202,7 +202,7 @@ export default function LandTool() {
                 onSketch={(shape) => {
                   const plot = toPlot(shape.rings[0], state.lengthUnit)
                   if (!plot) return
-                  if (state.plot.points.length) setReplaced((r) => [...r, { before: state.plot, after: plot }])
+                  if (state.plot.points.length) setReplaced((r) => [...r, { before: state.plot, unit: state.lengthUnit, after: plot }])
                   setState((s) => ({ ...s, mode: 'plot', values: [], plot }))
                 }}
               />

@@ -71,6 +71,40 @@ describe('Period', () => {
   })
 })
 
+describe('Check a code', () => {
+  const check = () => host.querySelector<HTMLInputElement>('#otp-check-input')
+
+  it('keeps the typed code while the period changes', async () => {
+    type(check()!, '123456')
+    const period = box('Period')
+    act(() => period.focus())
+    type(period, '60')
+    expect(check()).toBeNull()
+    act(() => { period.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+    await settle()
+    expect(facts()).toContain('60 s period')
+    expect(check()!.value).toBe('123456')
+  })
+
+  it('starts empty for another account, and after Clear everything', async () => {
+    const secrets = host.querySelector<HTMLInputElement>('#otp-field')!
+    type(secrets, ['alice', 'bob'].map((name) => `otpauth://totp/Example:${name}@example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Example`).join(' '))
+    await settle()
+    const accounts = [...host.querySelectorAll<HTMLButtonElement>('.otp-account')]
+    expect(accounts.length).toBe(2)
+    type(check()!, '123456')
+    act(() => accounts[1].click())
+    expect(check()!.value).toBe('')
+    act(() => accounts[0].click())
+    expect(check()!.value).toBe('')
+    const text = secrets.value
+    type(check()!, '123456')
+    act(() => host.querySelector<HTMLButtonElement>('[aria-label="Clear everything"]')!.click())
+    type(secrets, text)
+    expect(check()!.value).toBe('')
+  })
+})
+
 describe('Window', () => {
   it('can be emptied and retyped', () => {
     const span = box('Window')
