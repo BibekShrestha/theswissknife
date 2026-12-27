@@ -531,3 +531,19 @@ it('first visit shows the sample', async () => {
   await load('')
   expect(screen()).toEqual({ filter: DEFAULT_EXAMPLE.filter, input: DEFAULT_EXAMPLE.input })
 })
+
+describe('pasting into the input', () => {
+  const paste = () => {
+    inputEl().setSelectionRange(0, 0)
+    act(() => { inputEl().dispatchEvent(new Event('paste', { bubbles: true, cancelable: true })) })
+    return inputEl().selectionEnd
+  }
+
+  it('replaces an untouched example, not JSON of your own', async () => {
+    await load('')
+    expect(inputEl().value).toBe(DEFAULT_EXAMPLE.input)
+    expect(paste()).toBe(inputEl().value.length)
+    await type(inputEl(), mine.input)
+    expect(paste()).toBe(0)
+  })
+})
