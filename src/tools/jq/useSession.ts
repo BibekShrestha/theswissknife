@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  addsNothing,
   decodeShareHash,
   holdsWork,
+  keep,
   loadInitialState,
   loadSaved,
   loadSetAside,
-  MAX_KEPT,
   sameState,
   saveState,
   setAsideSaved,
@@ -74,7 +75,7 @@ export function useSession() {
     if (fromLink.current) {
       const saved = setAsideSaved()
       const seen = beforeLink.current
-      if (saved && seen) setKept(memory.kept!.map((s) => (sameState(s, seen) ? saved : s)))
+      if (saved && !saved.inputLost && !(seen && sameState(saved, seen))) setKept(keep(memory.kept!, saved))
     }
     fromLink.current = false
     const state = latest.current
@@ -115,29 +116,49 @@ export function useSession() {
 
   const isOwnWork = (state: AppState) => holdsWork(state) && !(memory.untouched && sameState(state, memory.untouched))
 
-  /** Swap in something the user did not type, keeping what they had. `own`: the new input is theirs too (a file). */
+  /**
+   * Swap in something the user did not type, keeping what they had. `own`: the
+   * new input is theirs too (a file). `link`: storage keeps what they had.
+   */
   const replace = useCallback(
-    (next: Partial<AppState>, { own = false } = {}) => {
+    (next: Partial<AppState>, { own = false, link = false } = {}) => {
       const before = latest.current
       const after = { ...before, ...next }
       if (sameState(before, after)) return
-      if (isOwnWork(before)) setKept([...memory.kept!.filter((s) => !sameState(s, before)), before].slice(-MAX_KEPT))
+      if (isOwnWork(before)) {
+        if (!link) {
+          flush()
+          setAsideSaved()
+          // Another tab may have saved something else there, so not just what was stored.
+          updateSetAside({ add: before })
+          settled.current = null // storage no longer holds a current session
+          dirty.current = true
+        }
+        setKept(keep(memory.kept!, before))
+      }
       memory.untouched = own ? null : after
       show(after)
     },
-    [setKept, show],
+    [flush, setKept, show],
   )
 
   /**
    * Back to the last session replaced. Work done since goes to the far end of
    * the list, so it can be reached again, and to storage, where it just was.
+   * With a link open, what another tab saved since comes first.
    */
   const restore = useCallback(() => {
     const before = latest.current
     const rest = memory.kept!.filter((s) => !sameState(s, before))
     let back = rest.pop()
     if (back) {
-      if (fromLink.current && beforeLink.current && sameState(back, beforeLink.current)) back = loadSaved() ?? back
+      if (fromLink.current && beforeLink.current && sameState(back, beforeLink.current)) {
+        const saved = loadSaved()
+        if (saved && !saved.inputLost && holdsWork(saved) && !addsNothing(saved, back)) {
+          rest.push(back)
+          back = saved
+        }
+      }
       const own = isOwnWork(before)
       if (own) rest.unshift(before)
       updateSetAside({ out: back, add: own ? before : undefined })
@@ -161,7 +182,7 @@ export function useSession() {
       settled.current = st
       fromLink.current = true
       beforeLink.current = latest.current
-      replace(st)
+      replace(st, { link: true })
     })
     return () => {
       alive = false
