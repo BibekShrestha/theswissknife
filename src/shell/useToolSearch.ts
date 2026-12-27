@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { tools, type ToolMeta } from './registry'
+import type { Results } from './search'
 
 type Search = typeof import('./search')
 
@@ -39,8 +40,8 @@ export function matchNames(query: string): ToolMeta[] {
   return tools.filter((tool) => words.every((word) => `${tool.name} ${tool.slug} ${tool.category}`.toLowerCase().includes(word)))
 }
 
-/** Tools matching the landing or sidebar filter, best first; all of them while it is empty. */
-export function useToolSearch(query: string): ToolMeta[] {
+/** Tools matching the landing or sidebar filter, best first; all of them while it is empty. `partial`: none has every word. */
+export function useToolSearch(query: string): Results<ToolMeta> {
   const search = useSearch(query)
-  return useMemo(() => (search?.searchTools ?? matchNames)(query), [query, search])
+  return useMemo(() => search?.searchTools(query) ?? { found: matchNames(query), partial: false }, [query, search])
 }

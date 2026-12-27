@@ -60,7 +60,7 @@ const Knife = lazy(() => import('./Knife').catch(() => ({ default: () => null })
 export function Landing() {
   const [query, setQuery] = useState('')
   const filterRef = useRef<HTMLInputElement>(null)
-  const found = useToolSearch(query)
+  const { found, partial } = useToolSearch(query)
   const top = query.trim() ? found[0] : undefined
 
   useEffect(() => {
@@ -108,7 +108,7 @@ export function Landing() {
               />
               <button type="button" onClick={openPalette} aria-label="Open the command palette"><kbd>{paletteKeyLabel()}</kbd></button>
             </div>
-            <p className="landing-find-top" role="status">{top && <>Enter opens <strong>{top.name}</strong></>}</p>
+            <p className="landing-find-top" role="status">{top && <>{partial && 'No exact match. '}Enter opens <strong>{top.name}</strong></>}</p>
           </div>
           <div className="landing-knife-wrap"><Suspense><Knife categories={categories} /></Suspense></div>
         </div>

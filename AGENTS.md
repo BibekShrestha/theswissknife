@@ -221,13 +221,19 @@ the precache list built by `scripts/sw-manifest.ts`.
   Landing is a cycle the bundler answers by splitting the entry (+0.6 KiB).
 - `shell/search.ts` — the one matcher behind the palette, the landing and
   sidebar filters and the 404 suggestions; a lazy shell chunk. Every query word
-  (minus filler such as "to") must start a word of the name, slug, category,
-  keywords or tagline; name beats slug and keyword beats tagline, and an
-  earlier word beats a later one. Letter-by-letter matches in names ("jwtg")
-  are used only when nothing else is found. The 404 page ignores taglines and
-  categories. Until the chunk arrives the filters match names, slugs and
-  categories (`useToolSearch.ts`). `search-queries.test.tsx` holds the
-  everyday queries and the tool each must put first.
+  (minus filler such as "to" or "file") must start a word of the name, slug,
+  category, keywords or tagline; name beats slug and keyword beats tagline, and
+  an earlier word beats a later one. Two neighbours also count as one word, in
+  the query ("x.509", "base 64") and in ours ("qrcode"), so don't list such
+  spellings. When no tool has every word, those with the most in their name and
+  keywords are returned as `partial`, and each filter says "No exact match".
+  Letter-by-letter matches in names ("jwtg") come last. The 404 page is
+  stricter: no taglines or categories, a keyword phrase counts only when the
+  path has all of it, and a word any site has in its paths (`SITE_WORDS`: add
+  yours if a new keyword is one) says nothing alone. Until the chunk arrives the
+  filters match names, slugs and categories (`useToolSearch.ts`).
+  `search-queries.test.tsx` holds the everyday queries and the tool each must
+  put first.
 
 - `tools/jq/` — jq playground: real jq 1.8.2 wasm in workers, CodeMirror
   editor with input-aware autocomplete, state shared as `#z=` (gzipped) in the

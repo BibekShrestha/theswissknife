@@ -162,6 +162,54 @@ const QUERIES: Record<string, string | string[]> = {
   'driving licence': 'driving-test',
   'traffic signs': 'driving-test',
   likhit: 'driving-test',
+  // Other spellings, and whole sentences: words no tool has must not hide the tool.
+  'x.509': 'ssl',
+  'base 64': 'codec',
+  'merge pdf files': 'pdf',
+  'compare two files': 'diff',
+  'text to qr': 'qr',
+  'json beautifier': ['jq', 'convert'],
+  'meeting planner': 'dates',
+  'regex to english': 'regex',
+  'pdf editor': 'pdf',
+  'combine pdf documents': 'pdf',
+  'shrink photo size': 'image',
+  'resize a picture': 'image',
+  'remove gps from photo': 'exif',
+  'decode a token': 'jwt',
+  'when will this cron run': 'cron',
+  'open a sqlite file': 'sqlite',
+  'check certificate expiry': 'ssl',
+  'convert epoch to date': 'time',
+  'random uuid generator': 'uuid',
+  'hide names in text': 'redact',
+  'compare two json files': 'diff',
+  'wifi qr code': 'qr',
+  'how many ips in a subnet': 'cidr',
+  'json to typescript interface': 'json-types',
+  'decode protobuf message': 'binary',
+  'google earth to autocad': 'kml',
+  'ropani to square feet': 'land',
+  'bs to ad date': 'nepali-date',
+  'license practice questions': 'driving-test',
+  'test a regular expression': 'regex',
+  'sha256 of a file': 'hash',
+  'url decode online': 'codec',
+  'find hidden characters in text': 'unicode',
+  'time in tokyo and london': ['dates', 'time'], // no city names; both show a zone’s clock
+  'yaml to json converter': 'convert',
+  'sign a pdf document': 'pdf',
+  'copy table from website': 'html-table',
+  'view csv in browser': 'csv',
+  'utm to latitude longitude nepal': 'nepal-coords',
+  'google authenticator code': 'otp',
+  'filter json with jq': 'jq',
+  'days until a date': 'dates',
+  'png to jpg': 'image',
+  'add password to pdf': 'pdf',
+  'make image smaller': 'image',
+  'query a csv with sql': ['sqlite', 'csv'], // SQLite runs it, the CSV viewer sends it there
+  'read qr code from screenshot': 'qr',
 }
 
 const wrong = (first: (query: string) => string | undefined) =>
@@ -228,7 +276,26 @@ describe('everyday queries', () => {
   })
 
   it('come first among the 404 suggestions', () => {
-    expect(wrong((query) => suggestForPath(query.replaceAll(' ', '-'))[0]?.slug)).toEqual([])
+    expect(wrong((query) => {
+      const slugs = suggestForPath(query.replaceAll(' ', '-')).map((tool) => tool.slug)
+      // "Nepali date converter" has two of these words in its name, and leads.
+      return query === 'convert epoch to date' ? slugs.find((slug) => slug === 'time') : slugs[0]
+    })).toEqual([])
+  })
+})
+
+describe('a query no tool has every word of', () => {
+  const notes = () => ['.landing-find-top', '.palette-note', '.tool-sidebar-note'].map((place) => host.querySelector(place)?.textContent ?? '')
+  const typeAll = (query: string) => ['.landing-find', '.palette-search', '.tool-sidebar-filter'].forEach((field) => type(field, query))
+
+  it('shows the closest tools and says that is what they are', () => {
+    typeAll('word to pdf')
+    expect(notes()).toEqual(['No exact match. Enter opens PDF Buddy', 'No exact match. Closest tools:', 'No exact match. Closest tools:'])
+    typeAll('merge pdf')
+    expect(notes()).toEqual(['Enter opens PDF Buddy', '', ''])
+    typeAll('kubernetes')
+    expect(notes()).toEqual(['', '', ''])
+    typeAll('')
   })
 })
 

@@ -379,6 +379,8 @@ code {
   border-radius: var(--radius-xs);
   padding: 2px 6px;
 }
+.palette-note { color: var(--muted); font-size: 12px; margin: 0; padding: 0 16px; }
+.palette-note:not(:empty) { padding-top: 10px; }
 .palette-list {
   max-height: min(50vh, 400px);
   overflow-y: auto;
@@ -1128,6 +1130,7 @@ code {
 .tool-sidebar-list section > a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool-sidebar-list section > a.active { background: var(--panel-2); color: var(--text); font-weight: 600; }
 .tool-sidebar-list section > a.active i { background: var(--accent); }
+.tool-sidebar-note { color: var(--muted); font-size: 12px; margin: 0; padding: 8px; }
 .tool-sidebar-empty { color: var(--muted); font-size: 12px; padding: 24px 8px; text-align: center; }
 
 .tool-sidebar-foot { align-items: center; border-top: 1px solid var(--border); display: flex; gap: 8px; justify-content: space-between; padding: 10px 12px; }

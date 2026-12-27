@@ -19,7 +19,7 @@ const DRAWER_MEDIA = '(max-width: 960px)'
 export function ToolSidebar({ path, open, onClose }: ToolSidebarProps) {
   const [query, setQuery] = useState('')
   const asideRef = useRef<HTMLElement>(null)
-  const found = useToolSearch(query)
+  const { found, partial } = useToolSearch(query)
   useModalFocus(asideRef, open, { onEscape: onClose, media: DRAWER_MEDIA, initial: 'container' })
 
   // Centre the open tool's row when it is out of sight, by the list's own
@@ -70,6 +70,7 @@ export function ToolSidebar({ path, open, onClose }: ToolSidebarProps) {
         </label>
 
         <nav className="tool-sidebar-list" aria-label="Tools">
+          {partial && <p className="tool-sidebar-note">No exact match. Closest tools:</p>}
           {groups.length ? groups.map(({ category, number, list }) => (
             <section key={category.id}>
               <div className="tool-sidebar-heading">

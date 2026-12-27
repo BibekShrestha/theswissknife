@@ -3,7 +3,7 @@ import { tools } from './registry'
 import { commands, rank, searchTools, suggestForPath } from './search'
 import { matchNames } from './useToolSearch'
 
-const names = (query: string) => rank(commands, query).map((c) => c.name)
+const names = (query: string) => rank(commands, query).found.map((c) => c.name)
 
 describe('commands', () => {
   it('leads with the way back out of a tool', () => {
@@ -17,8 +17,8 @@ describe('commands', () => {
 
 describe('rank', () => {
   it('shows everything until you type', () => {
-    expect(rank(commands, '')).toEqual(commands)
-    expect(rank(commands, '   ')).toEqual(commands)
+    expect(rank(commands, '').found).toEqual(commands)
+    expect(rank(commands, '   ').found).toEqual(commands)
   })
 
   it('puts a name match first', () => {
@@ -59,35 +59,52 @@ describe('rank', () => {
       hint: 'a shared tagline',
       mark: '·',
     }))
-    expect(rank(tied, 'shared').map((c) => c.name)).toEqual(['Alpha', 'Bravo', 'Charlie'])
+    expect(rank(tied, 'shared').found.map((c) => c.name)).toEqual(['Alpha', 'Bravo', 'Charlie'])
   })
 
   it('returns nothing for a query no tool matches', () => {
-    expect(rank(commands, 'kubernetes')).toEqual([])
+    expect(names('kubernetes')).toEqual([])
   })
 
   it('matches letter by letter only when nothing else is found', () => {
     // each of these used to open the wrong tool, spelled out across its name
     expect(names('csr')).toEqual(['SSL certificate verifier'])
     expect(names('hex')).not.toContain('HTML table extractor')
-    expect(rank(commands, 'jwtg', false)).toEqual([])
   })
 
   it('needs every word, except filler', () => {
-    expect(names('merge a pdf')[0]).toBe('PDF Buddy')
-    expect(names('merge kubernetes')).toEqual([])
+    for (const query of ['merge a pdf', 'merge pdf files', 'a free online tool to merge PDFs in my browser']) {
+      expect(rank(commands, query), query).toMatchObject({ found: [{ to: '/pdf' }], partial: false })
+    }
     expect(names('to')).toContain('TOTP & HOTP')
     expect(names('⇄')).toEqual([])
   })
 
   it('puts an earlier word of the name first', () => {
-    const at = (query: string, slug: string) => rank(commands, query).findIndex((c) => c.to === `/${slug}`)
+    const at = (query: string, slug: string) => rank(commands, query).found.findIndex((c) => c.to === `/${slug}`)
     expect(at('date', 'dates')).toBeLessThan(at('date', 'nepali-date'))
     expect(at('json', 'json-types')).toBeLessThan(at('json', 'convert'))
   })
 
   it('does not find what no tool does', () => {
-    for (const query of ['md5', 'heic to jpg', 'xlsx', 'dwg', 'word to pdf', 'video']) expect(names(query), query).toEqual([])
+    for (const query of ['md5', 'xlsx', 'dwg', 'video']) expect(names(query), query).toEqual([])
+    for (const query of ['heic to jpg', 'word to pdf', 'md5 hash']) expect(rank(commands, query).partial, query).toBe(true)
+  })
+
+  it('reads split and joined spellings as one', () => {
+    const exact = { 'x.509': 'ssl', 'X 509': 'ssl', 'base 64': 'codec', 'base-64 decode': 'codec', 'sha 512': 'hash', qrcode: 'qr', mergepdf: 'pdf' }
+    for (const [query, slug] of Object.entries(exact)) expect(rank(commands, query).found[0]?.to, query).toBe(`/${slug}`)
+    expect(rank(commands, 'x.509 pem').partial).toBe(false)
+    expect(rank(commands, 'base 64').partial).toBe(false)
+  })
+
+  it('falls back to the tools with the most words, and says so', () => {
+    expect(rank(commands, 'merge kubernetes')).toMatchObject({ found: [{ to: '/pdf' }], partial: true })
+    expect(rank(commands, 'yaml kubernetes merge pdf')).toMatchObject({ found: [{ to: '/pdf' }], partial: true })
+    // one letter must be a whole word, and a word only a tagline has doesn't count
+    expect(rank(commands, 'zebra protobuf')).toMatchObject({ found: [{ to: '/binary' }], partial: true })
+    expect(rank(commands, 'zebra q')).toEqual({ found: [], partial: false })
+    expect(rank(commands, 'zebra autocomplete')).toEqual({ found: [], partial: false })
   })
 
   it('ignores case and surrounding space', () => {
@@ -121,12 +138,34 @@ describe('suggestForPath', () => {
     expect(slugs('api/v1/users')).toEqual([])
     expect(slugs('wp-admin/login.php')).toEqual([])
     // Both can format JSON.
-    expect(slugs('tools/json-format')).toEqual(['jq', 'convert'])
+    expect(slugs('tools/json-format')).toEqual(['convert', 'jq'])
     expect(slugs('assets/index-abc.js')).toEqual([])
     expect(slugs('signin')).toEqual([])
   })
 
+  it('says nothing about paths any site has', () => {
+    const paths = `
+      reset-password change-password forgot-password password/reset privacy privacy-policy contact contact-us config
+      configuration support login logout about about-us terms terms-of-service account settings search api/users user/settings
+      register signup sign-up sign-in profile dashboard help faq docs documentation documents download blog news home index.html
+      sitemap.xml robots.txt feed phone event events secret hosts email verify-email verification code calendar map maps location
+      links logo.png join network schedule test license export preview form data status security pricing cart checkout landing
+      timeline careers team en fr de static/js/main.js .env oauth/token link-checker password-generator password-checker
+    `.trim().split(/\s+/)
+    expect(paths.filter((path) => slugs(path).length).map((path) => `${path}: ${slugs(path)}`)).toEqual([])
+  })
+
   it('knows the everyday names the search knows', () => {
+    // ordinary words that together are one of our phrases, and near spellings
+    expect(slugs('contact-card')).toEqual(['qr'])
+    expect(slugs('one-time-password')).toEqual(['otp'])
+    expect(slugs('nepali-calendar')).toEqual(['nepali-date'])
+    expect(slugs('password-protect-pdf')).toEqual(['pdf'])
+    expect(slugs('x.509')).toEqual(['ssl'])
+    expect(slugs('base-64')).toEqual(['codec'])
+    expect(slugs('mergepdf')).toEqual(['pdf'])
+    expect(slugs('jsontocsv')).toContain('jq')
+    expect(slugs('regx')).toEqual(['regex'])
     expect(slugs('base64')).toEqual(['codec'])
     expect(slugs('sha256sum')).toEqual(['hash'])
     expect(slugs('sha512sums')).toEqual(['hash'])
@@ -149,13 +188,13 @@ describe('the landing and sidebar filter', () => {
   })
 
   it('matches tagline words and the category’s display name once loaded', () => {
-    expect(searchTools('autocomplete').map((tool) => tool.slug)).toContain('jq')
+    expect(searchTools('autocomplete').found.map((tool) => tool.slug)).toContain('jq')
     // The heading says "Images"; the id is "image".
-    expect(searchTools('images')).toEqual(expect.arrayContaining(images))
+    expect(searchTools('images').found).toEqual(expect.arrayContaining(images))
   })
 
   it('matches everything for an empty query', () => {
     expect(matchNames('  ')).toEqual(tools)
-    expect(searchTools('  ')).toEqual(tools)
+    expect(searchTools('  ').found).toEqual(tools)
   })
 })
