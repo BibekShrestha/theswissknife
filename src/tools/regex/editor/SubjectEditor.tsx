@@ -33,6 +33,9 @@ export interface SubjectEditorHandle {
 
 interface Props {
   value: string
+  /** While this is still the whole text, a paste replaces it. */
+  sample: string
+  /** Called for the user's edits, not for a `value` set from outside. */
   onChange: (value: string) => void
   /** Ranges for the current text, or null while the worker is catching up. */
   ranges: HighlightRange[] | null
@@ -180,11 +183,11 @@ const chrome = EditorView.theme({
   '.cm-tooltip': { border: '1px solid var(--border-strong)', backgroundColor: 'var(--raised)', color: 'var(--text)', borderRadius: 'var(--radius-sm)' },
 })
 
-export default function SubjectEditor({ value, onChange, ranges, matches, onCursor, ref }: Props) {
+export default function SubjectEditor({ value, sample, onChange, ranges, matches, onCursor, ref }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
-  const handlers = useRef({ onChange, onCursor })
-  handlers.current = { onChange, onCursor }
+  const handlers = useRef({ value, onChange, onCursor })
+  handlers.current = { value, onChange, onCursor }
 
   useImperativeHandle(ref, () => ({
     select(from, to) {
@@ -214,8 +217,17 @@ export default function SubjectEditor({ value, onChange, ranges, matches, onCurs
           matchTooltip,
           chrome,
           EditorView.contentAttributes.of({ 'aria-label': 'Test subject', spellcheck: 'false' }),
+          EditorView.domEventHandlers({
+            paste(_, view) {
+              if (view.state.doc.toString() === sample) view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } })
+              return false
+            },
+          }),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) handlers.current.onChange(update.state.doc.toString())
+            if (update.docChanged) {
+              const text = update.state.doc.toString()
+              if (text !== handlers.current.value) handlers.current.onChange(text)
+            }
             if (update.selectionSet || update.docChanged) handlers.current.onCursor(update.state.selection.main.head)
           }),
         ],

@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
+import { useDraft } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import { ExplainPanel, ErrorPointer } from './components/ExplainPanel'
 import { ResultTabs, tabId } from './components/ResultTabs'
@@ -12,7 +13,7 @@ import type { SubjectEditorHandle } from './editor/SubjectEditor'
 import { computeHighlights, GROUP_TINTS, matchAt } from './highlight'
 import { MAX_MATCHES, REGEX_TIMEOUT_MS } from './javascript'
 import { createRegexRunner, createTestsRunner } from './runner'
-import { decodeFragment, FLAG_ORDER, type LabState } from './share'
+import { decodeFragment, FLAG_ORDER, toWire, type LabState } from './share'
 import { explainPattern } from './syntax/explain'
 import { parseRegex } from './syntax/parser'
 import { analyzeBacktracking } from './syntax/redos'
@@ -35,7 +36,11 @@ const FLAG_INFO: Record<string, string> = {
 
 const SAMPLE = 'The Swiss Knife — local by design ✓\nFor more info, visit https://theswissknife.com'
 // No u flag: it refuses everyday patterns such as foo\-bar.
-const SAMPLE_STATE = { pattern: '(?<word>[A-Z][a-z]+)', flags: 'g', replacement: '[$<word>]' }
+const SAMPLE_STATE: LabState = { pattern: '(?<word>[A-Z][a-z]+)', flags: 'g', operation: 'match', replacement: '[$<word>]', subject: SAMPLE }
+const sameState = (a: LabState, b: LabState) => {
+  const all = { subject: true, cases: true }
+  return JSON.stringify(toWire(a, all)) === JSON.stringify(toWire(b, all))
+}
 
 type Tab = 'matches' | 'output' | 'tests' | 'explain' | 'js'
 
@@ -64,27 +69,31 @@ function modeSummary(flags: string): string {
   return 'first match only (add g for all)'
 }
 
+const dropFragment = () => {
+  if (location.hash) history.replaceState(history.state, '', `${location.pathname}${location.search}`)
+}
+
 const spawnWorker = () => new Worker(new URL('./regex.worker.ts', import.meta.url), { type: 'module' })
 
 export default function RegexTool() {
-  const [operation, setOperation] = useState<RegexOperation>('match')
-  const [pattern, setPattern] = useState(SAMPLE_STATE.pattern)
-  const [flags, setFlags] = useState(SAMPLE_STATE.flags)
-  const [subject, setSubject] = useState(SAMPLE)
-  const [replacement, setReplacement] = useState(SAMPLE_STATE.replacement)
-  const [cases, setCases] = useState<EditableCase[]>([])
-  const [tab, setTab] = useState<Tab>('matches')
+  const [operation, setOperation] = useDraft<RegexOperation>('regex.operation', SAMPLE_STATE.operation)
+  const [pattern, setPattern] = useDraft('regex.pattern', SAMPLE_STATE.pattern)
+  const [flags, setFlags] = useDraft('regex.flags', SAMPLE_STATE.flags)
+  const [subject, setSubject] = useDraft('regex.subject', SAMPLE)
+  const [replacement, setReplacement] = useDraft('regex.replacement', SAMPLE_STATE.replacement)
+  const [cases, setCases] = useDraft<EditableCase[]>('regex.cases', [])
+  const [tab, setTab] = useDraft<Tab>('regex.tab', 'matches')
   const [result, setResult] = useState<{ result: RegexResult; subject: string; key: string }>({ result: emptyResult, subject: SAMPLE, key: '' })
   const [tests, setTests] = useState<{ result: TestsResult; key: string } | null>(null)
   const [sharing, setSharing] = useState(false)
   const [cursor, setCursor] = useState(-1)
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
   const runnerRef = useRef<ReturnType<typeof createRegexRunner>>(null)
   const testsRunnerRef = useRef<ReturnType<typeof createTestsRunner>>(null)
   const patternRef = useRef<HTMLInputElement>(null)
   const editorRef = useRef<SubjectEditorHandle>(null)
-  const nextCaseId = useRef(1)
+  const nextCaseId = useRef(Math.max(0, ...cases.map((c) => c.id)) + 1)
 
   useEffect(() => {
     const runner = createRegexRunner(spawnWorker, REGEX_TIMEOUT_MS)
@@ -107,7 +116,25 @@ export default function RegexTool() {
     setSubject(state.subject ?? '')
     setCases((state.cases ?? []).map((c) => ({ ...c, id: nextCaseId.current++ })))
     setTab(state.cases?.length ? 'tests' : state.operation === 'replace' ? 'output' : 'matches')
-  }, [])
+  }, [setPattern, setFlags, setOperation, setReplacement, setSubject, setCases, setTab])
+
+  // Memoised so the share dialog can tell a new state from a re-render.
+  const shareState: LabState = useMemo(
+    () => ({ pattern, flags, operation, replacement, subject, cases: cases.map(({ text, expect, full }) => ({ text, expect, full })) }),
+    [pattern, flags, operation, replacement, subject, cases],
+  )
+  const latest = useRef({ state: shareState, tab })
+  latest.current = { state: shareState, tab }
+
+  /** Puts another state on screen and offers the one it replaces, if the user made it. */
+  const replaceState = useCallback((next: LabState, message: string, quiet = false) => {
+    const { state: before, tab: beforeTab } = latest.current
+    const made = !sameState(before, SAMPLE_STATE) && !sameState(before, next)
+    applyState(next)
+    if (made) showToast(message, { label: 'Undo', run: () => { applyState(before); setTab(beforeTab); dropFragment() } })
+    else if (quiet) dismissToast()
+    else showToast(message)
+  }, [applyState, setTab, showToast, dismissToast])
 
   // A shared link arrives in the fragment, which never leaves the browser.
   // Also on hashchange: pasting a link into an open tab does not reload it.
@@ -116,8 +143,7 @@ export default function RegexTool() {
     const load = () => {
       void decodeFragment(location.hash).then((incoming) => {
         if (!alive || !incoming) return
-        applyState(incoming)
-        showToast(incoming.subject === undefined ? 'Loaded a shared pattern (no subject)' : 'Loaded a shared pattern')
+        replaceState(incoming, incoming.subject === undefined ? 'Loaded a shared pattern (no subject)' : 'Loaded a shared pattern')
       })
     }
     load()
@@ -126,7 +152,7 @@ export default function RegexTool() {
       alive = false
       window.removeEventListener('hashchange', load)
     }
-  }, [applyState, showToast])
+  }, [replaceState])
 
   const matchKey = `${operation}\u0000${flags}\u0000${pattern}\u0000${replacement}`
 
@@ -171,7 +197,14 @@ export default function RegexTool() {
 
   const groups = parsed.ok ? parsed.pattern.groups : []
 
+  /** Undo would overwrite whatever is typed after it is offered, so an edit withdraws it. */
+  const edit = <T,>(set: (value: T) => void) => (value: T) => {
+    dismissToast()
+    set(value)
+  }
+
   const toggleFlag = (flag: string) => {
+    dismissToast()
     setFlags((prev) => {
       let next = prev.includes(flag) ? prev.replace(flag, '') : prev + flag
       if (flag === 'u' && next.includes('u')) next = next.replace('v', '')
@@ -180,28 +213,38 @@ export default function RegexTool() {
     })
   }
 
-  const reset = () => {
-    setSubject(SAMPLE)
-    setPattern(SAMPLE_STATE.pattern)
-    setFlags(SAMPLE_STATE.flags)
-    setOperation('match')
-    setReplacement(SAMPLE_STATE.replacement)
+  const loadSample = () => {
+    replaceState(SAMPLE_STATE, 'Sample loaded', true)
+    dropFragment()
+  }
+
+  const chooseOperation = (next: RegexOperation) => {
+    edit(setOperation)(next)
+    if (next !== 'replace') return
+    setTab('output')
+    // The sample's $<word> would land as plain text once its group is gone.
+    if (replacement === SAMPLE_STATE.replacement && !pattern.includes('(?<word>')) setReplacement('')
+  }
+
+  const clearSubject = () => {
+    setSubject('')
+    if (subject === SAMPLE) dismissToast()
+    else showToast('Subject cleared', { label: 'Undo', run: () => setSubject(subject) })
+  }
+
+  const clearCases = () => {
     setCases([])
-    if (location.hash) history.replaceState(null, '', `${location.pathname}${location.search}`)
+    showToast('Test cases cleared', { label: 'Undo', run: () => setCases(cases) })
   }
 
   const addCase = () => {
+    dismissToast()
     setCases((prev) => [...prev, { id: nextCaseId.current++, text: '', expect: 'match', full: false }])
     setTab('tests')
   }
 
   const testsFresh = tests !== null && tests.key === casesKey
   const passing = tests && !tests.result.error ? tests.result.results.filter((r) => r.pass).length : 0
-  // Memoised so the share dialog can tell a new state from a re-render.
-  const shareState: LabState = useMemo(
-    () => ({ pattern, flags, operation, replacement, subject, cases: cases.map(({ text, expect, full }) => ({ text, expect, full })) }),
-    [pattern, flags, operation, replacement, subject, cases],
-  )
 
   const tabs: [Tab, string][] = [
     ['matches', `Matches${fresh && !current.error ? ` (${matches.length.toLocaleString('en-US')}${current.truncated ? '+' : ''})` : ''}`],
@@ -221,14 +264,12 @@ export default function RegexTool() {
         <button onClick={() => void copy(toLiteral(pattern, flags), 'JavaScript regex')} aria-label="Copy as JavaScript" title="Copy as a JavaScript regex literal">
           <span className="material-symbols-outlined" aria-hidden>javascript</span>
         </button>
-        <button onClick={reset} aria-label="Reset to sample" title="Reset to the sample pattern and subject">
-          <span className="material-symbols-outlined" aria-hidden>auto_fix_high</span>
-        </button>
+
       </ToolHeader>
 
       <main id="main-content" className="regex-main">
         <section className="regex-controls" aria-label="Regex settings">
-          <select value={operation} onChange={(event) => setOperation(event.target.value as RegexOperation)} aria-label="Operation">
+          <select value={operation} onChange={(event) => chooseOperation(event.target.value as RegexOperation)} aria-label="Operation">
             <option value="match">Match</option>
             <option value="replace">Replace</option>
           </select>
@@ -238,7 +279,8 @@ export default function RegexTool() {
               ref={patternRef}
               type="text"
               value={pattern}
-              onChange={(event) => setPattern(event.target.value)}
+              onChange={(event) => edit(setPattern)(event.target.value)}
+              onPaste={(event) => { if (pattern === SAMPLE_STATE.pattern) event.currentTarget.select() }}
               placeholder="Pattern"
               spellCheck={false}
               autoComplete="off"
@@ -265,7 +307,14 @@ export default function RegexTool() {
           {operation === 'replace' && (
             <label className="regex-replacement-row">
               <span>Replace with</span>
-              <input type="text" value={replacement} onChange={(event) => setReplacement(event.target.value)} spellCheck={false} placeholder="$1, $<name>, $&, $$" />
+              <input
+                type="text"
+                value={replacement}
+                onChange={(event) => edit(setReplacement)(event.target.value)}
+                onPaste={(event) => { if (replacement === SAMPLE_STATE.replacement) event.currentTarget.select() }}
+                spellCheck={false}
+                placeholder="$1, $<name>, $&, $$"
+              />
             </label>
           )}
         </section>
@@ -306,13 +355,14 @@ export default function RegexTool() {
                 </span>
               )}
               <div className="spacer" />
-              <button className="regex-icon-btn" onClick={() => setSubject('')} disabled={!subject} aria-label="Clear subject" title="Clear subject">
+              <button className="regex-text-btn" onClick={loadSample} disabled={sameState(shareState, SAMPLE_STATE)} title="Load the sample pattern and subject">Sample</button>
+              <button className="regex-icon-btn" onClick={clearSubject} disabled={!subject} aria-label="Clear subject" title="Clear subject">
                 <span className="material-symbols-outlined" aria-hidden>close</span>
               </button>
             </div>
             <div className="regex-editor">
               <Suspense fallback={<div className="regex-editor-loading">Loading editor…</div>}>
-                <SubjectEditor ref={editorRef} value={subject} onChange={setSubject} ranges={ranges} matches={matches} onCursor={setCursor} />
+                <SubjectEditor ref={editorRef} value={subject} sample={SAMPLE} onChange={edit(setSubject)} ranges={ranges} matches={matches} onCursor={setCursor} />
               </Suspense>
             </div>
             <div className="regex-cursor-info">
@@ -360,7 +410,7 @@ export default function RegexTool() {
                 </div>
               )}
               {activeTab === 'tests' && (
-                <TestsPanel cases={cases} result={tests?.result ?? null} pending={!testsFresh} onChange={setCases} onAdd={addCase} />
+                <TestsPanel cases={cases} result={tests?.result ?? null} pending={!testsFresh} onChange={edit(setCases)} onAdd={addCase} onClear={clearCases} />
               )}
               {activeTab === 'explain' && <ExplainPanel pattern={pattern} parsed={parsed} tree={tree} risks={risks} riskCheckSkipped={!!backtracking?.skipped} engineError={engineError} />}
               {activeTab === 'js' && (
