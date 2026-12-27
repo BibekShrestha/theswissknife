@@ -126,3 +126,51 @@ describe.each(tools)('%s', (_slug, Tool, label, clear) => {
     expect(field().value).toBe('mine')
   })
 })
+
+describe.each([
+  ['codec', CodecTool, 'Codec input', 'Use output as input and reverse direction'],
+  ['convert', ConvertTool, 'Input document', 'Use output as input and swap formats'],
+] as const)('%s: Swap', (_slug, Tool, label, swap) => {
+  it('leaves an untouched sample untouched, also over a visit to another tool', async () => {
+    const field = () => host.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)!
+    await open(Tool)
+    const sample = field().value
+    await click(swap)
+    expect(field().value).not.toBe(sample)
+    expect(toast()).toBe('')
+    leave()
+    await open(Tool)
+    await click('Clear')
+    expect(button('Undo')).toBeUndefined()
+    await click('Sample')
+    await click(swap)
+    field().setSelectionRange(3, 3)
+    await paste(field(), 'mine')
+    expect(field().value).toBe('mine')
+  })
+})
+
+it('convert: Undo after Swap brings back the text it was made from, and its formats', async () => {
+  await open(ConvertTool)
+  const field = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Input document"]')!
+  const formats = () => [...host.querySelectorAll('select')].map((select) => select.value)
+  await type(field, '# my comment\na: 1\n')
+  await click('Use output as input and swap formats')
+  expect(field.value).not.toContain('my comment')
+  expect(formats()).toEqual(['json', 'yaml'])
+  expect(toast()).toBe('Swapped Undo')
+  await click('Undo')
+  expect(field.value).toBe('# my comment\na: 1\n')
+  expect(formats()).toEqual(['auto', 'json'])
+})
+
+it('convert: Auto-detect names the format it found', async () => {
+  await open(ConvertTool)
+  const field = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Input document"]')!
+  const auto = () => host.querySelector('option')!.textContent
+  expect(auto()).toBe('Auto: YAML')
+  await type(field, 'a: [1\nb: 2')
+  expect(auto()).toBe('Auto: YAML?')
+  await type(field, '')
+  expect(auto()).toBe('Auto-detect')
+})

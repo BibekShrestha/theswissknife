@@ -13,21 +13,26 @@ export default function CodecTool() {
   const [codec, setCodec] = useDraft<CodecId>('codec.codec', 'base64')
   const [direction, setDirection] = useDraft<CodecDirection>('codec.direction', 'encode')
   const [input, setInput] = useDraft('codec.input', SAMPLE)
+  // the sample's text after Swap: still not the visitor's own
+  const [swapped, setSwapped] = useDraft('codec.swapped', '')
   const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
   const result = useMemo(() => convertCodec(codec, direction, input), [codec, direction, input])
   const selected = codecs.find((item) => item.id === codec)!
 
+  const untouched = input === SAMPLE || input === swapped
+
   const swap = () => {
     if (result.error) return
     dismissToast()
+    if (untouched) setSwapped(result.value)
     setInput(result.value)
     setDirection((value) => value === 'encode' ? 'decode' : 'encode')
   }
 
   const replaceInput = (message: string, next: string) => {
     setInput(next)
-    if (input && input !== SAMPLE) showToast(message, { label: 'Undo', run: () => setInput(input) })
+    if (input && !untouched) showToast(message, { label: 'Undo', run: () => setInput(input) })
     else dismissToast()
   }
 
@@ -61,7 +66,7 @@ export default function CodecTool() {
               <button onClick={() => replaceInput('Sample loaded', SAMPLE)} disabled={input === SAMPLE}>Sample</button>
               <button onClick={() => replaceInput('Input cleared', '')} disabled={!input} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
             </header>
-            <textarea value={input} onChange={(event) => { dismissToast(); setInput(event.target.value) }} onPaste={(event) => { if (input === SAMPLE) event.currentTarget.select() }} spellCheck={false} aria-label="Codec input" placeholder="Paste text here" />
+            <textarea value={input} onChange={(event) => { dismissToast(); setInput(event.target.value) }} onPaste={(event) => { if (untouched) event.currentTarget.select() }} spellCheck={false} aria-label="Codec input" placeholder="Paste text here" />
           </article>
 
           <button className="codec-swap" onClick={swap} disabled={Boolean(result.error)} aria-label="Use output as input and reverse direction"><span className="material-symbols-outlined" aria-hidden>swap_horiz</span></button>

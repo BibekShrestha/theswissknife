@@ -49,6 +49,8 @@ function ErrorExcerpt({ text, error }: { text: string; error: ConvertError }) {
 
 export default function ConvertTool() {
   const [input, setInput] = useDraft('convert.input', SAMPLE)
+  // the sample's text after Swap: still not the visitor's own
+  const [swapped, setSwapped] = useDraft('convert.swapped', '')
   const [from, setFrom] = useDraft<InputFormat>('convert.from', 'auto')
   const [to, setTo] = useDraft<Format>('convert.to', 'json')
   const [indent, setIndent] = useDraft<2 | 4>('convert.indent', 2)
@@ -74,19 +76,20 @@ export default function ConvertTool() {
     area.scrollTop = Math.max(0, (error.line - 3) * lineHeight)
   }
 
-  const swap = () => {
-    if (result.error || !result.output) return
-    dismissToast()
-    setInput(result.output)
-    setFrom(to)
-    setTo(result.format ?? (from === 'auto' ? 'json' : from))
-  }
+  const untouched = input === SAMPLE || input === swapped
 
-  const replaceInput = (message: string, next: string, nextFrom: InputFormat) => {
+  const replaceInput = (message: string, next: string, nextFrom: InputFormat, nextTo = to) => {
     setInput(next)
     setFrom(nextFrom)
-    if (input && input !== SAMPLE) showToast(message, { label: 'Undo', run: () => { setInput(input); setFrom(from) } })
+    setTo(nextTo)
+    if (input && !untouched) showToast(message, { label: 'Undo', run: () => { setInput(input); setFrom(from); if (nextTo !== to) setTo(to) } })
     else dismissToast()
+  }
+
+  const swap = () => {
+    if (result.error || !result.output) return
+    if (untouched) setSwapped(result.output)
+    replaceInput('Swapped', result.output, to, result.format ?? (from === 'auto' ? 'json' : from))
   }
 
   const download = () => {
@@ -97,9 +100,6 @@ export default function ConvertTool() {
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
-
-  let detectLabel = ''
-  if (from === 'auto' && result.format) detectLabel = result.guessed ? `looks like ${formatLabel(result.format)} — doesn't parse` : `detected ${formatLabel(result.format)}`
 
   return (
     <div className="convert-app">
@@ -130,15 +130,14 @@ export default function ConvertTool() {
             <header>
               <div><span className="convert-step">01</span><strong>Input</strong></div>
               <select value={from} onChange={(event) => { dismissToast(); setFrom(event.target.value as InputFormat) }} aria-label="Input format">
-                <option value="auto">Auto-detect</option>
+                <option value="auto">{from === 'auto' && result.format ? `Auto: ${formatLabel(result.format)}${result.guessed ? '?' : ''}` : 'Auto-detect'}</option>
                 {formats.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
               </select>
-              {detectLabel && <span className={`convert-detect${result.guessed ? ' guessed' : ''}`}>{detectLabel}</span>}
               <span className="convert-meta">{input.split('\n').length.toLocaleString()} lines</span>
               <button onClick={() => replaceInput('Sample loaded', SAMPLE, 'auto')} disabled={input === SAMPLE && from === 'auto'}>Sample</button>
               <button onClick={() => replaceInput('Input cleared', '', from)} disabled={!input} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
             </header>
-            <textarea ref={inputRef} value={input} onChange={(event) => { dismissToast(); setInput(event.target.value) }} onPaste={(event) => { if (input === SAMPLE) event.currentTarget.select() }} spellCheck={false} aria-label="Input document" placeholder="Paste JSON, YAML or TOML" aria-invalid={Boolean(inputError)} />
+            <textarea ref={inputRef} value={input} onChange={(event) => { dismissToast(); setInput(event.target.value) }} onPaste={(event) => { if (untouched) event.currentTarget.select() }} spellCheck={false} aria-label="Input document" placeholder="Paste JSON, YAML or TOML" aria-invalid={Boolean(inputError)} />
             {inputError && (
               <div className="convert-error" role="alert">
                 <div className="convert-error-head">

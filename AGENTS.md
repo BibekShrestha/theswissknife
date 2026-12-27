@@ -87,7 +87,8 @@ missing from any of them, including the README table.
 - **The same job works the same way in every tool:**
   - *Samples.* Pasting into an untouched sample replaces it; select it in
     `onPaste` and let the browser paste, so ⌘Z still works. Don't select on
-    focus. Tools made of several number fields start empty, with placeholders.
+    focus. A sample that was only swapped is still untouched. Tools made of
+    several number fields start empty, with placeholders.
   - *Sample and Clear* sit in the input panel's header, not the toolbar:
     "Sample" as a word, Clear as a close icon with that name. Both, when they
     replace something the user made, show a toast with Undo that restores
