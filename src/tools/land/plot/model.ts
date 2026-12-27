@@ -8,6 +8,8 @@
  * a new Plot.
  */
 
+import type { LengthUnit } from './solve'
+
 export interface Diagonal {
   a: number
   b: number
@@ -72,21 +74,23 @@ export function undo(plot: Plot): Plot {
 /** A plot replaced whole, by Clear, "Start from" or an outline from Google Earth. */
 export interface Replaced {
   before: Plot
+  /** The length unit `before` was measured in. */
+  unit: LengthUnit
   after: Plot
 }
 
 /**
  * The Undo button: brings back a plot that was replaced whole, right after
  * the replacement or once nothing is left of what followed it; otherwise
- * takes back one step of drawing.
+ * takes back one step of drawing. `unit` is set only with a plot brought back.
  */
-export function undoStep(plot: Plot, replaced: Replaced[]): { plot: Plot; replaced: Replaced[] } {
+export function undoStep(plot: Plot, replaced: Replaced[]): { plot: Plot; replaced: Replaced[]; unit?: LengthUnit } {
   let rest = replaced
   while (rest.length) {
-    const { before, after } = rest[rest.length - 1]
+    const { before, unit, after } = rest[rest.length - 1]
     if (plot !== after && plot.points.length) break
     rest = rest.slice(0, -1)
-    if (before.points.length || plot.points.length) return { plot: before, replaced: rest }
+    if (before.points.length || plot.points.length) return { plot: before, replaced: rest, unit }
   }
   return { plot: undo(plot), replaced: rest }
 }
