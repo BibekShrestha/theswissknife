@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
+import { useDraft } from '../../shell/useDraft'
 import { Toast } from '../../shell/Toast'
 import { useToast } from '../../shell/useToast'
 import { createUlidGenerator, encodeUlid } from './ulid'
@@ -28,8 +29,8 @@ const KINDS: { id: Kind; label: string; hint: string }[] = [
 const clampCount = (value: number) => Math.min(1000, Math.max(1, Math.round(value) || 1))
 
 export default function UuidTool() {
-  const [mode, setMode] = useState<Mode>('generate')
-  const { toast, showToast } = useToast()
+  const [mode, setMode] = useDraft<Mode>('uuid.mode', 'generate')
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
 
   return (
@@ -45,7 +46,9 @@ export default function UuidTool() {
         }
       />
       <main id="main-content" className="uuid-main">
-        {mode === 'generate' ? <Generate copy={copy} /> : <Inspect copy={copy} />}
+        {/* both stay mounted, so a look at the other tab keeps the generated IDs */}
+        <div className="uuid-panel" hidden={mode !== 'generate'}><Generate copy={copy} /></div>
+        <div className="uuid-panel" hidden={mode !== 'inspect'}><Inspect copy={copy} showToast={showToast} dismissToast={dismissToast} /></div>
       </main>
       <Toast message={toast} />
     </div>
@@ -58,16 +61,20 @@ type Copy = (text: string, what: string) => Promise<void>
 export function Generate({ copy }: { copy: Copy }) {
   const v7 = useRef(createV7Generator())
   const ulid = useRef(createUlidGenerator())
-  const [kind, setKind] = useState<Kind>('v7')
-  const [count, setCount] = useState(10)
-  const [upper, setUpper] = useState(false)
-  const [hyphens, setHyphens] = useState(true)
-  const [batch, setBatch] = useState<Uint8Array[]>(() => Array.from({ length: 10 }, () => v7.current()))
-  const [batchKind, setBatchKind] = useState<Kind>('v7')
+  const [kind, setKind] = useDraft<Kind>('uuid.kind', 'v7')
+  const [count, setCount] = useDraft('uuid.count', 10)
+  const [upper, setUpper] = useDraft('uuid.upper', false)
+  const [hyphens, setHyphens] = useDraft('uuid.hyphens', true)
+  const make = (nextKind: Kind) => {
+    const next = nextKind === 'v4' ? () => uuidV4() : nextKind === 'v7' ? v7.current : ulid.current
+    return Array.from({ length: clampCount(count) }, () => next())
+  }
+  // Not a draft: IDs already copied must not come back looking new.
+  const [batch, setBatch] = useState(() => make(kind))
+  const [batchKind, setBatchKind] = useState(kind)
 
-  const generate = (nextKind = kind, nextCount = count) => {
-    const make = nextKind === 'v4' ? () => uuidV4() : nextKind === 'v7' ? v7.current : ulid.current
-    setBatch(Array.from({ length: clampCount(nextCount) }, make))
+  const generate = (nextKind = kind) => {
+    setBatch(make(nextKind))
     setBatchKind(nextKind)
   }
 
@@ -131,10 +138,16 @@ export function Generate({ copy }: { copy: Copy }) {
   )
 }
 
-function Inspect({ copy }: { copy: Copy }) {
-  const [input, setInput] = useState(SAMPLE)
+function Inspect({ copy, showToast, dismissToast }: { copy: Copy } & Pick<ReturnType<typeof useToast>, 'showToast' | 'dismissToast'>) {
+  const [input, setInput] = useDraft('uuid.input', SAMPLE)
   const results = useMemo(() => inspectLines(input), [input])
   const errors = results.filter((result) => 'error' in result).length
+
+  const replaceInput = (message: string, next: string) => {
+    setInput(next)
+    if (input && input !== SAMPLE) showToast(message, { label: 'Undo', run: () => setInput(input) })
+    else dismissToast()
+  }
 
   return (
     <section className="uuid-inspect">
@@ -142,9 +155,10 @@ function Inspect({ copy }: { copy: Copy }) {
         <header>
           <strong>IDs</strong>
           <span>one per line · UUID or ULID</span>
-          <button onClick={() => setInput('')} disabled={!input} aria-label="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
+          <button onClick={() => replaceInput('Sample loaded', SAMPLE)} disabled={input === SAMPLE}>Sample</button>
+          <button onClick={() => replaceInput('Input cleared', '')} disabled={!input} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
         </header>
-        <textarea value={input} onChange={(event) => setInput(event.target.value)} spellCheck={false} aria-label="IDs to inspect" wrap="off" placeholder="Paste UUIDs or ULIDs, one per line" />
+        <textarea value={input} onChange={(event) => { dismissToast(); setInput(event.target.value) }} onPaste={(event) => { if (input === SAMPLE) event.currentTarget.select() }} spellCheck={false} aria-label="IDs to inspect" wrap="off" placeholder="Paste UUIDs or ULIDs, one per line" />
       </article>
 
       <div className="uuid-results" aria-live="polite">

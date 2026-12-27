@@ -653,6 +653,8 @@ the precache list built by `scripts/sw-manifest.ts`.
   generates v4 and v7 (monotonic random, §6.2 method 2). `ulid.ts` is Crockford
   base32 with I/L→1, O→0 and a monotonic generator. Randomness is only
   `crypto.getRandomValues`; tests hold the RFC 9562 Appendix A vectors.
+  Both tabs stay mounted, so the batch survives a look at Inspect; it is not a
+  draft, or IDs already used would come back looking new.
 - `tools/convert/` — YAML ⇄ JSON ⇄ TOML. `yaml` (YAML 1.2, merge keys on)
   and `smol-toml` (TOML 1.0) are imported only here; JSON uses our own strict
   parser (`parseJson`) for exact big integers, duplicate-key errors and
