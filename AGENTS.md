@@ -131,9 +131,13 @@ missing from any of them, including the README table.
     - a draft in which `src/shell/secret.ts` recognises a secret, or whose
       `also` form (Codec's decoded text, Binary's bytes) holds one. It knows
       formats, not meaning: private keys, OTP links, JWTs, Bearer and Basic
-      credentials, Wi-Fi passwords, logins in URLs, and values assigned to
-      names like password, token, secret or api_key (code that only handles
-      one, `token: user.token`, doesn't count). A password in prose or a
+      credentials, Wi-Fi passwords, logins in URLs, keys with their issuer's
+      prefix (GitHub, AWS, Slack…), `DB_PASSWORD=…` lines in capitals, and a
+      value of six or more characters with both letters and digits assigned to
+      a name like password, token, secret or api_key. Everything else is
+      kept, `password: letters` too: a wrong match silently loses the
+      visitor's work, so a new rule must not trip over code, docs or
+      translations (`secret.test.ts`). A password in prose or a
       bare random string is kept, and so is a file over 64 MiB, unsearched.
       Every `useDraft` value is searched on leaving, with nothing to switch
       on; a match drops all drafts under the same `<slug>.`, so neither an
