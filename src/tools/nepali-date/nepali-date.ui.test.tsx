@@ -30,9 +30,10 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function open(hash = '', now = new Date(2026, 11, 26, 12)) {
+/** `state` is what the browser hands back with an entry on Back. */
+function open(hash = '', now = new Date(2026, 11, 26, 12), state: unknown = null) {
   vi.setSystemTime(now)
-  window.history.replaceState(null, '', `/nepali-date${hash}`)
+  window.history.replaceState(state, '', `/nepali-date${hash}`)
   act(() => root.render(<NepaliDateTool />))
 }
 
@@ -177,10 +178,10 @@ describe('today past the end of the table', () => {
 })
 
 describe('coming back from another tool', () => {
-  const reopen = (hash = '') => {
+  const reopen = (hash = '', state: unknown = null) => {
     act(() => root.unmount())
     root = createRoot(host)
-    open(hash)
+    open(hash, undefined, state)
   }
   const tab = (name: string) => click([...host.querySelectorAll('[role="tab"]')].find((b) => b.textContent === name)!)
 
@@ -189,12 +190,13 @@ describe('coming back from another tool', () => {
     input(bs(), '2055-05-08')
     tab('Date math')
     input(bs('Start'), '2060-01-01')
-    const hash = location.hash
+    const { hash } = location
+    const { state } = history
     reopen()
     expect(bs('Start').value).toBe('2060-01-01')
     expect(location.hash).toBe(hash)
     // Back brings the fragment along; it names one tab, the draft holds both.
-    reopen(hash)
+    reopen(hash, state)
     tab('Convert')
     expect(bs().value).toBe('2055-05-08')
     reopen('#d=2082-07-08')

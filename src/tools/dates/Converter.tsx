@@ -31,10 +31,12 @@ interface Edit {
 interface ConverterProps {
   initial: Partial<ConverterState>
   active: boolean
+  /** Puts the state in the address. */
+  show: (fragment: string) => void
   copy: (text: string, what: string) => Promise<void>
 }
 
-export function Converter({ initial, active, copy }: ConverterProps) {
+export function Converter({ initial, active, show, copy }: ConverterProps) {
   const linked = initial.zones !== undefined || initial.at != null
   const [zones, setZones] = useDraft<string[]>('dates.zones', defaultZones, initial.zones)
   const [at, setAt] = useDraft<number>('dates.at', minuteNow, initial.at ?? undefined)
@@ -51,10 +53,8 @@ export function Converter({ initial, active, copy }: ConverterProps) {
   }, [live, setAt])
 
   useEffect(() => {
-    if (!active) return
-    const hash = converterHash({ zones, at: live ? null : at })
-    if (window.location.hash !== hash) window.history.replaceState(window.history.state, '', hash)
-  }, [active, zones, at, live])
+    if (active) show(converterHash({ zones, at: live ? null : at }))
+  }, [active, show, zones, at, live])
 
   const list = useMemo(() => readings(at, zones), [at, zones])
   const ref = list[0]

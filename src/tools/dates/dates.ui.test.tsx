@@ -11,14 +11,15 @@ window.matchMedia ??= ((media: string) => ({ matches: false, media, addEventList
 let host: HTMLDivElement
 let root: Root
 
-function open(hash = '') {
-  history.replaceState(null, '', `/dates${hash}`)
+/** `state` is what the browser hands back with an entry on Back. */
+function open(hash = '', state: unknown = null) {
+  history.replaceState(state, '', `/dates${hash}`)
   root = createRoot(host)
   act(() => root.render(<DatesTool />))
 }
-const reopen = (hash = '') => {
+const reopen = (hash = '', state: unknown = null) => {
   act(() => root.unmount())
-  open(hash)
+  open(hash, state)
 }
 const zones = () => [...host.querySelectorAll('.dates-conv-id')].map((z) => z.textContent!.split(' ')[0])
 const button = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === name || b.getAttribute('aria-label') === name)
@@ -64,6 +65,22 @@ it('lets a link win, and leaves what it does not mention', () => {
   expect(host.textContent).toContain('following the clock')
   press('Durations')
   expect(iso().value).toBe('P3W')
+})
+
+it('keeps newer edits when Back returns to an older entry', () => {
+  open('#zones=Asia/Kathmandu,UTC&at=2026-03-29T08:15Z')
+  const { hash } = location
+  const { state } = history
+  reopen()
+  press('One hour later')
+  press('Durations')
+  type('P3W')
+  reopen(hash, state)
+  expect(iso().value).toBe('P3W')
+  press('Convert')
+  expect(location.hash).toBe('#zones=Asia/Kathmandu,UTC&at=2026-03-29T09:15Z')
+  reopen(hash) // the same link opened anew
+  expect(location.hash).toBe(hash)
 })
 
 it('can undo an example picked over a duration of your own', () => {

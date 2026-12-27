@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState, type ClipboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { Toast } from '../../shell/Toast'
 import { useCopy } from '../../shell/useCopy'
-import { useDraft } from '../../shell/useDraft'
+import { useDraft, useFragment } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import { EarthPanel, type EarthData } from './earth/EarthPanel'
 import { ellipsoidArea } from './earth/geodesy'
@@ -82,29 +82,19 @@ function CompoundCard({ system, area, onCopy }: { system: SystemId; area: Q; onC
 }
 
 export default function LandTool() {
-  // The fragment this tool left behind says less than the draft does (no
-  // sketch while another form is open), so only a different one is read.
-  const [left, setLeft] = useDraft('land.fragment', '')
-  const [linked] = useState(() => {
-    const { hash } = window.location
-    return hash.startsWith('#m=') && hash !== left ? readFragment(hash) : undefined
+  const { linked, show } = useFragment('land', (hash) => hash.startsWith('#m='), (hash) => {
+    dismissToast()
+    setState(readFragment(hash))
+    setReplaced([])
   })
-  const [state, setState] = useDraft<State>('land.state', DEFAULTS, linked)
-  const [replaced, setReplaced] = useDraft<Replaced[]>('land.replaced', [], linked && [])
+  const [state, setState] = useDraft<State>('land.state', DEFAULTS, linked ? readFragment(linked) : undefined)
+  const [replaced, setReplaced] = useDraft<Replaced[]>('land.replaced', [], linked ? [] : undefined)
   const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
-
-  useEffect(() => {
-    const onHash = () => { if (window.location.hash.startsWith('#m=')) { dismissToast(); setState(readFragment(window.location.hash)); setReplaced([]) } }
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
-  }, [setState, setReplaced, dismissToast])
+  const firstRef = useRef<HTMLInputElement>(null)
 
   const fragment = writeFragment(state)
-  useEffect(() => {
-    if (window.location.hash !== fragment) window.history.replaceState(window.history.state, '', fragment)
-    setLeft(fragment)
-  }, [fragment, setLeft])
+  useEffect(() => show(fragment), [show, fragment])
 
   const solved = useMemo(() => (state.mode === 'plot' ? solvePlot(state.plot, state.lengthUnit) : null), [state.mode, state.plot, state.lengthUnit])
   const [earth, setEarth] = useDraft<EarthData | null>('land.earth', null)
@@ -199,7 +189,7 @@ export default function LandTool() {
               <>
                 <div className="spacer" />
                 <button onClick={() => replaceValues(example, 'Sample loaded')} disabled={isExample} title={`Fill in ${example.join('-')}`}>Sample</button>
-                <button onClick={() => replaceValues(state.values.map(() => ''), 'Input cleared')} disabled={untouched} aria-label="Clear" title="Clear">
+                <button onClick={() => { replaceValues(state.values.map(() => ''), 'Input cleared'); firstRef.current?.focus() }} disabled={untouched} aria-label="Clear" title="Clear">
                   <span className="material-symbols-outlined" aria-hidden>close</span>
                 </button>
               </>
@@ -244,6 +234,7 @@ export default function LandTool() {
                 <label key={f.label} className="land-field">
                   <span>{f.label} {f.nepali && <span lang="ne">{f.nepali}</span>}</span>
                   <input
+                    ref={i === 0 ? firstRef : undefined}
                     inputMode="decimal"
                     autoComplete="off"
                     spellCheck={false}

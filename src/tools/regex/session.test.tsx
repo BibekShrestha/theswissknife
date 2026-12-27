@@ -29,15 +29,16 @@ let host: HTMLDivElement
 let root: Root
 
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)) })
-const mount = async (hash = '') => {
-  history.replaceState(null, '', `/regex${hash}`)
+/** `state` is what the browser hands back with an entry on Back. */
+const mount = async (hash = '', state: unknown = null) => {
+  history.replaceState(state, '', `/regex${hash}`)
   root = createRoot(host)
   await act(async () => root.render(<RegexTool />))
   await settle()
 }
-const reopen = async (hash = '') => {
+const reopen = async (hash = '', state: unknown = null) => {
   act(() => root.unmount())
-  await mount(hash)
+  await mount(hash, state)
 }
 const pattern = () => host.querySelector<HTMLInputElement>('input[aria-label="Regex pattern"]')!
 const editor = () => host.querySelector<HTMLElement>('.cm-content')!
@@ -133,6 +134,49 @@ it('keeps everything for the next visit, and a link wins, with a way back', asyn
   expect(pattern().value).toBe('mine')
   expect(host.querySelectorAll('.regex-case')).toHaveLength(2)
   expect(location.hash).toBe('')
+})
+
+it('keeps edits to a link when Back returns to it, and takes the link opened anew', async () => {
+  link.state = { pattern: 'shared', flags: 'g', operation: 'match', replacement: '', subject: 'a\r\nb' }
+  await reopen('#r=x')
+  expect(subject()).toBe('a\nb')
+  const { state } = history
+  await reopen('#r=x', state)
+  expect(host.querySelector('.shell-toast')!.textContent).toBe('') // nothing new to say
+  await type('mine')
+  await reopen('#r=x', state)
+  expect(pattern().value).toBe('mine')
+  await reopen('#r=x')
+  expect(pattern().value).toBe('shared')
+
+  // Unedited, so Back may show the link before it.
+  link.state = { pattern: 'older', flags: '', operation: 'match', replacement: '' }
+  await reopen('#r=y', state)
+  expect(pattern().value).toBe('older')
+  // After a reload there are no edits to protect.
+  clearDrafts()
+  await reopen('#r=y', state)
+  expect(pattern().value).toBe('older')
+})
+
+it('reports a change undone before React rendered the first one', async () => {
+  const { EditorView } = await import('@codemirror/view')
+  const view = EditorView.findFromDOM(editor())!
+  const before = subject()
+  await act(async () => {
+    view.dispatch({ changes: { from: 0, insert: 'x' } })
+    view.dispatch({ changes: { from: 0, to: 1 } })
+  })
+  expect(subject()).toBe(before)
+})
+
+it('keeps the focus after Clear', async () => {
+  await press('Clear subject')
+  expect(document.activeElement).toBe(editor())
+  await press('Tests')
+  await press('Add case')
+  await press('Clear all')
+  expect(document.activeElement).toBe(button('Add case'))
 })
 
 it('opens Output for Replace, and drops the sample replacement once its group is gone', async () => {

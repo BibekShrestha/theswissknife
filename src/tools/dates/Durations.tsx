@@ -65,10 +65,12 @@ function describeOutcome(o: AddOutcome, zone: string): string {
 interface DurationsProps extends Pick<ReturnType<typeof useToast>, 'showToast' | 'dismissToast'> {
   initial: Partial<DurationsState>
   active: boolean
+  /** Puts the state in the address. */
+  show: (fragment: string) => void
   copy: (text: string, what: string) => Promise<void>
 }
 
-export function Durations({ initial, active, copy, showToast, dismissToast }: DurationsProps) {
+export function Durations({ initial, active, show, copy, showToast, dismissToast }: DurationsProps) {
   const [linked] = useState(() => (Object.keys(initial).length ? { ...defaults(), ...initial } : undefined))
   const [state, setState] = useDraft<DurationsState>('dates.durations', defaults, linked)
   const set = <K extends keyof DurationsState>(key: K, value: DurationsState[K]) => {
@@ -82,10 +84,8 @@ export function Durations({ initial, active, copy, showToast, dismissToast }: Du
   }
 
   useEffect(() => {
-    if (!active) return
-    const hash = durationsHash(state)
-    if (window.location.hash !== hash) window.history.replaceState(window.history.state, '', hash)
-  }, [active, state])
+    if (active) show(durationsHash(state))
+  }, [active, show, state])
 
   const a = point(state.start, state.startZone)
   const b = point(state.end, state.endZone)

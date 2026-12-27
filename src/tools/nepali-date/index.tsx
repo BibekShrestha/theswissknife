@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { Toast } from '../../shell/Toast'
 import { useCopy } from '../../shell/useCopy'
-import { useDraft } from '../../shell/useDraft'
+import { useDraft, useFragment } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import { dayToAd, dayToBs, LAST_DAY, longAd, longBs, today } from './calendar'
 import { Converter } from './Converter'
@@ -16,29 +16,15 @@ const TABS: { id: Tab; label: string }[] = [
 ]
 
 export default function NepaliDateTool() {
-  // The fragment this tool left behind holds one tab only, the draft both: read only a different one.
-  const [left, setLeft] = useDraft('nepali-date.fragment', '')
-  const [linked] = useState(() => {
-    const { hash } = window.location
-    return /^#(d=|t=math)/.test(hash) && hash !== left ? readFragment(hash, today()) : undefined
-  })
-  const [state, setState] = useDraft<State>('nepali-date.state', () => defaults(today()), linked)
+  const { linked, show } = useFragment('nepali-date', (hash) => /^#(d=|t=math)/.test(hash), (hash) => setState(readFragment(hash, today())))
+  const [state, setState] = useDraft<State>('nepali-date.state', () => defaults(today()), linked ? readFragment(linked, today()) : undefined)
   const set = (patch: Partial<State>) => setState((s) => ({ ...s, ...patch }))
   const { toast, showToast } = useToast()
   const copy = useCopy(showToast)
 
-  useEffect(() => {
-    const onHash = () => setState(readFragment(window.location.hash, today()))
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
-  }, [setState])
-
   const now = today()
   const fragment = writeFragment(state)
-  useEffect(() => {
-    if (window.location.hash !== fragment) window.history.replaceState(window.history.state, '', fragment)
-    setLeft(fragment)
-  }, [fragment, setLeft])
+  useEffect(() => show(fragment), [show, fragment])
 
   return (
     <div className="ndate-app">

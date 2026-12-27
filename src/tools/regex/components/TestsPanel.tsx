@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type { TestCase, TestCaseResult, TestsResult } from '../types'
 
 export interface EditableCase extends TestCase {
@@ -28,6 +29,7 @@ export function TestsPanel({ cases, result, pending, onChange, onAdd, onClear }:
   const update = (id: number, patch: Partial<TestCase>) => onChange(cases.map((c) => (c.id === id ? { ...c, ...patch } : c)))
   const results = result && !result.error && result.results.length === cases.length ? result.results : null
   const passing = results?.filter((r) => r.pass).length ?? 0
+  const addRef = useRef<HTMLButtonElement>(null)
 
   return (
     <div className="regex-tests">
@@ -45,11 +47,11 @@ export function TestsPanel({ cases, result, pending, onChange, onAdd, onClear }:
         )}
         {pending && results && <span className="regex-muted">updating…</span>}
         <div className="spacer" />
-        <button onClick={onAdd}>
+        <button ref={addRef} onClick={onAdd}>
           <span className="material-symbols-outlined" aria-hidden>add</span>
           Add case
         </button>
-        {cases.length > 0 && <button onClick={onClear}>Clear all</button>}
+        {cases.length > 0 && <button onClick={() => { addRef.current?.focus(); onClear() }}>Clear all</button>}
       </div>
       <p className="regex-tests-help">
         Each line is matched on its own from index 0, in a worker with the same deadline as

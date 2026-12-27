@@ -10,8 +10,9 @@ import LandTool from './index'
 let host: HTMLDivElement
 let root: Root
 
-function open(hash = '') {
-  history.replaceState(null, '', `/land${hash}`)
+/** `state` is what the browser hands back with an entry on Back. */
+function open(hash = '', state: unknown = null) {
+  history.replaceState(state, '', `/land${hash}`)
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -214,9 +215,10 @@ describe('coming back from another tool', () => {
     press('Sketch a plot')
     type(side(0)!, '30')
     press('One unit')
-    const hash = location.hash
+    const { hash } = location
+    const { state } = history
     leave()
-    open(hash) // the browser's Back button
+    open(hash, state) // the browser's Back button
     press('Sketch a plot')
     expect(side(0)!.value).toBe('30')
     leave()
@@ -240,4 +242,15 @@ describe('coming back from another tool', () => {
     expect(compounds()).toEqual(before)
     expect(location.hash).toBe('#m=earth')
   })
+})
+
+it('keeps the focus near Undo after Clear', () => {
+  open()
+  type(fields()[1], '4')
+  press('Clear')
+  expect(document.activeElement).toBe(fields()[0])
+  press('Sketch a plot')
+  press('Clear')
+  expect(document.activeElement).toBe(button('Undo'))
+  expect(button('Undo')!.disabled).toBe(false)
 })

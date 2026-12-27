@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
-import { useDraft } from '../../shell/useDraft'
+import { markShown, useDraft, wasShown } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import { ExplainPanel, ErrorPointer } from './components/ExplainPanel'
 import { ResultTabs, tabId } from './components/ResultTabs'
@@ -83,6 +83,8 @@ export default function RegexTool() {
   const [replacement, setReplacement] = useDraft('regex.replacement', SAMPLE_STATE.replacement)
   const [cases, setCases] = useDraft<EditableCase[]>('regex.cases', [])
   const [tab, setTab] = useDraft<Tab>('regex.tab', 'matches')
+  /** What the last link put on screen: anything else there is the user's own. */
+  const [loaded, setLoaded] = useDraft<LabState>('regex.loaded', SAMPLE_STATE)
   const [result, setResult] = useState<{ result: RegexResult; subject: string; key: string }>({ result: emptyResult, subject: SAMPLE, key: '' })
   const [tests, setTests] = useState<{ result: TestsResult; key: string } | null>(null)
   const [sharing, setSharing] = useState(false)
@@ -123,8 +125,8 @@ export default function RegexTool() {
     () => ({ pattern, flags, operation, replacement, subject, cases: cases.map(({ text, expect, full }) => ({ text, expect, full })) }),
     [pattern, flags, operation, replacement, subject, cases],
   )
-  const latest = useRef({ state: shareState, tab })
-  latest.current = { state: shareState, tab }
+  const latest = useRef({ state: shareState, tab, loaded })
+  latest.current = { state: shareState, tab, loaded }
 
   /** Puts another state on screen and offers the one it replaces, if the user made it. */
   const replaceState = useCallback((next: LabState, message: string, quiet = false) => {
@@ -138,12 +140,20 @@ export default function RegexTool() {
 
   // A shared link arrives in the fragment, which never leaves the browser.
   // Also on hashchange: pasting a link into an open tab does not reload it.
+  // Back and Forward bring an old link round again; it must not replace edits.
   useEffect(() => {
     let alive = true
     const load = () => {
-      void decodeFragment(location.hash).then((incoming) => {
-        if (!alive || !incoming) return
-        replaceState(incoming, incoming.subject === undefined ? 'Loaded a shared pattern (no subject)' : 'Loaded a shared pattern')
+      const { hash } = location
+      void decodeFragment(hash).then((incoming) => {
+        if (!alive || !incoming || location.hash !== hash) return
+        // Line ends as the editor will hold them, or taking the subject in would look like an edit.
+        const next = { ...incoming, subject: (incoming.subject ?? '').replace(/\r\n?/g, '\n') }
+        const { state, loaded } = latest.current
+        if (wasShown() && (sameState(state, next) || !sameState(state, loaded))) return
+        markShown()
+        setLoaded(next)
+        replaceState(next, incoming.subject === undefined ? 'Loaded a shared pattern (no subject)' : 'Loaded a shared pattern')
       })
     }
     load()
@@ -152,7 +162,7 @@ export default function RegexTool() {
       alive = false
       window.removeEventListener('hashchange', load)
     }
-  }, [replaceState])
+  }, [replaceState, setLoaded])
 
   const matchKey = `${operation}\u0000${flags}\u0000${pattern}\u0000${replacement}`
 
@@ -228,6 +238,7 @@ export default function RegexTool() {
 
   const clearSubject = () => {
     setSubject('')
+    editorRef.current?.focus()
     if (subject === SAMPLE) dismissToast()
     else showToast('Subject cleared', { label: 'Undo', run: () => setSubject(subject) })
   }
