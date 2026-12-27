@@ -52,6 +52,8 @@ export interface Session {
   inferTypes: boolean
   /** Cells changed since the text was parsed; they exist only in `parsed`. */
   edits: number
+  /** Edits no download has saved yet — what a reload or a closed tab would lose. */
+  unsaved: boolean
   parsed: ParseResult
   /** null when `parsed` must be read again even if its input is the same. */
   parsedFrom: ParseInput | null
@@ -86,6 +88,7 @@ const initial = (): Session => ({
   format: 'csv',
   inferTypes: true,
   edits: 0,
+  unsaved: false,
   parsed: EMPTY,
   parsedFrom: null,
   parsing: false,
@@ -129,9 +132,9 @@ export const setters = Object.fromEntries(
 /** Lets go of everything: the text, the rows, the edits and the settings. */
 export const clearSession = () => replace(initial())
 
-/** Asks the browser to confirm a reload or a closed tab while there are cell edits. */
+/** Asks the browser to confirm a reload or a closed tab while there are cell edits not yet downloaded. */
 export function beforeUnload(event: BeforeUnloadEvent) {
-  if (session.edits === 0) return
+  if (!session.unsaved) return
   event.preventDefault()
   // Older browsers only prompt when returnValue is set.
   event.returnValue = ''
