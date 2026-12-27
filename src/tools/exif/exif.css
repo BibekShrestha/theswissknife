@@ -5,8 +5,8 @@
   position: relative;
 }
 
-.exif-app .material-symbols-outlined { font-size: var(--fs-lg); }
-.exif-app button { align-items: center; display: inline-flex; gap: var(--sp-1); }
+.exif-main .material-symbols-outlined { font-size: var(--fs-lg); }
+.exif-main button { align-items: center; display: inline-flex; gap: var(--sp-1); }
 
 .exif-meta { color: var(--muted); font: var(--fs-xs) var(--font-mono); }
 .exif-muted { color: var(--muted); font-size: var(--fs-md); margin: 0; }
