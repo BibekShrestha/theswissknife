@@ -36,7 +36,7 @@ describe('holdsSecret', () => {
     'password=madeup',
     'DB_PASSWORD=madeup',
     'export POSTGRES_PASSWORD="madeup"',
-    'aws_secret_access_key = madeup',
+    'aws_secret_access_key = m4deup/x',
     'passwd: madeup',
     '"pwd": "madeup"',
     'secret: madeup',
@@ -52,6 +52,20 @@ describe('holdsSecret', () => {
     'https://example.com/#access_token=madeup',
     'kind: Secret\ndata:\n  password: bWFkZXVw',
     'PWD=/home/me\nDB_PASSWORD=madeup',
+    'postgres://app:ab%2Fcd12Q9@db.example.com:5432/x',
+    'https://user:p%23cd12Q9@example.com/',
+    'https://example.com/?password=%26abc9',
+    'db:\n  password: |\n    madeup',
+    'stringData:\n  password: >-\n    madeup',
+    '{"password":\n  "madeup"}',
+    'password=Madeup(2024)',
+    'password=xxxx1234real',
+    '"token": "string.abc"',
+    'mysql -u me --password=madeup db',
+    'login: {user: me, password: m4deup9}',
+    '+  password: madeup',
+    'Password: madeup',
+    'Bearer madeupmadeupmadeupmadeup',
   ])('finds %s', (text) => {
     expect(holdsSecret(text)).toBe(true)
     expect(holdsSecret(`${'line of text\n'.repeat(50)}${text}`)).toBe(true)
@@ -80,6 +94,17 @@ describe('holdsSecret', () => {
     'PASSWORD=${PASSWORD} token={{ token }} password=<your password> secret=***',
     'password=[^&]*|token=(?<value>\\w+)|secret=.+',
     'PWD=/home/me\nOLDPWD=/tmp',
+    'const names = tokens.map(token => token.text)',
+    'const token = tokens[i]\nconst token = next\n  token = next',
+    'function f(token: IToken) {}\nclass A {\n  password: Password\n  token: IToken;\n}',
+    "Uncaught SyntaxError: Unexpected token: '}'\nUnexpected token: 'export'",
+    '<td>Forgot your password: ask IT</td>\nPassword: ask the IT desk',
+    '{"next_page_token": "abc", "nextPageToken": "abc"}',
+    '{"password": "Password", "token": "Token"}',
+    'login({\n  password: password,\n  token: user.token,\n  secret: secret\n})',
+    'permissions:\n  id-token: write',
+    "busy ? 'Working' : hmac ? 'Random secret' : 'Generate keypair'",
+    'function a(e,t){this.token=e;t.password=n.password;return t.token=e.x}',
   ])('leaves %s', (text) => expect(holdsSecret(text)).toBe(false))
 
   // Quadratic patterns would take minutes here; the limit leaves room for a slow runner.
@@ -101,5 +126,11 @@ describe('carriesSecret', () => {
     expect(carriesSecret(new Uint8Array([0xff, 0xfe, ...[...'password=madeup'].flatMap((c) => [c.charCodeAt(0), 0])]))).toBe(true)
     expect(carriesSecret({ password: 'a field name is not text', count: 3, file: null, on: true })).toBe(false)
     expect(carriesSecret(bytes('plain'))).toBe(false)
+  })
+
+  it('looks in binary files only for what cannot be chance', () => {
+    const binary = (text: string) => new Uint8Array([0x50, 0x4b, 3, 4, 0, 0, ...new TextEncoder().encode(`\n${text}`)])
+    expect(carriesSecret(binary('pwd=9x9x9x9x'))).toBe(false)
+    expect(carriesSecret(binary('-----BEGIN PRIVATE KEY-----'))).toBe(true)
   })
 })

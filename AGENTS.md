@@ -129,7 +129,8 @@ missing from any of them, including the README table.
       `also` form (Codec's decoded text, Binary's bytes) holds one. It knows
       formats, not meaning: private keys, OTP links, JWTs, Bearer and Basic
       credentials, Wi-Fi passwords, logins in URLs, and values assigned to
-      names like password, token, secret or api_key. A password in prose or a
+      names like password, token, secret or api_key (code that only handles
+      one, `token: user.token`, doesn't count). A password in prose or a
       bare random string is kept, and so is a file over 64 MiB, unsearched.
       Every `useDraft` value is searched on leaving, with nothing to switch
       on; a match drops all drafts under the same `<slug>.`, so neither an
