@@ -73,7 +73,7 @@ const sameInput = (a: ParseInput | null, b: ParseInput) =>
 const {
   setText, setOrigin, setSourceOpen, setDelimiterChoice, setQuote, setComment, setSkipEmptyLines,
   setTrim, setHeaderChoice, setOptionsOpen, setQuery, setCaseSensitive, setSearchColumn, setSort,
-  setFilters, setGroupBy, setCollapsed, setCursor, setFormat, setInferTypes, setEdits, setParsed,
+  setFilters, setGroupBy, setCollapsed, setCursor, setFormat, setInferTypes, setEdits, setUnsaved, setParsed,
   setParsedFrom, setParsing, setParseMs, setWidths, setWidthsFor,
 } = setters
 
@@ -107,6 +107,7 @@ export default function CsvTool() {
     )
     if (ok) {
       setEdits(0)
+      setUnsaved(false)
       // Even if what comes next is the same text again, its rows are not.
       setParsedFrom(null)
     }
@@ -221,6 +222,7 @@ export default function CsvTool() {
     setSort(null)
     setCursor(null)
     setEdits(0)
+    setUnsaved(false)
     setQuery('')
     setSearchColumn(-1)
     setFilters([])
@@ -360,6 +362,7 @@ export default function CsvTool() {
       return { ...prev, rows: next, width: Math.max(prev.width, cells.length) }
     })
     setEdits((count) => count + 1)
+    setUnsaved(true)
   }
 
   /* ---- export -------------------------------------------------------- */
@@ -380,6 +383,8 @@ export default function CsvTool() {
     link.download = `${baseName}.${ext}`
     link.click()
     URL.revokeObjectURL(link.href)
+    // Rows hidden by a search or a filter are not in the file; their edits may not be either.
+    if (exportOrder.length === rows.length - bodyStart) setUnsaved(false)
     showToast(`Saved ${link.download}`)
   }
 

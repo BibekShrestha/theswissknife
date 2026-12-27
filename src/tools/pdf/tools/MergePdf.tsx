@@ -3,51 +3,32 @@ import { FileDropzone } from '../components/FileDropzone'
 import { SortableFileList } from '../components/SortableFileList'
 import { ProcessedPdfActions } from '../components/ProcessedPdfActions'
 import { ErrorText } from '../components/ErrorText'
-import { describeError } from '../lib/errors'
+import { useJobResult } from '../components/useJobResult'
 import { readBytes } from '../lib/files'
 import { runPdfJob } from '../runner'
 import { SubtoolHeader } from '../components/SubtoolHeader'
 
 export function MergePdf() {
   const [files, setFiles] = useState<File[]>([])
-  const [processing, setProcessing] = useState(false)
   const [progress, setProgress] = useState(0)
-  const [result, setResult] = useState<Uint8Array | null>(null)
-  const [notes, setNotes] = useState<string[]>([])
-  const [error, setError] = useState('')
+  // every change to the files or their order sets a new array
+  const { run, running: processing, result, error } = useJobResult<{ bytes: Uint8Array; notes: string[] }>([files])
 
   async function handleMerge() {
     if (files.length < 2) return
-    setProcessing(true)
     setProgress(0)
-    setResult(null)
-    setNotes([])
-    setError('')
-
-    try {
+    await run(async (replaced) => {
       const inputs = await Promise.all(files.map(async (f) => ({ name: f.name, bytes: await readBytes(f) })))
-      const merged = await runPdfJob('merge', { inputs }, { onProgress: (done) => setProgress((done / files.length) * 100) })
-      setResult(merged.bytes)
-      setNotes(merged.notes)
-    } catch (e) {
-      setError(describeError(e))
-    } finally {
-      setProcessing(false)
-    }
-  }
-
-  // a new set or order of files makes the last result stale
-  function changeFiles(next: File[]) {
-    setFiles(next)
-    setResult(null)
+      return runPdfJob('merge', { inputs }, { onProgress: (done) => !replaced() && setProgress((done / files.length) * 100) })
+    })
   }
 
   return (
     <div>
       <SubtoolHeader icon="merge" color="#dc2626" title="Merge PDF" description="Combine PDFs into one document — drag the files into the order you want" />
 
-      <FileDropzone files={files} onFilesChange={changeFiles} />
-      <SortableFileList files={files} onFilesChange={changeFiles} />
+      <FileDropzone files={files} onFilesChange={setFiles} />
+      <SortableFileList files={files} onFilesChange={setFiles} />
       <p className="pdf-form-hint">
         Links, bookmarks, form fields, page labels, attachments and accessibility tags of every file are kept. Title, author, XMP metadata and viewer
         settings come from the first file; those of the others are not carried over.
@@ -71,12 +52,12 @@ export function MergePdf() {
 
       {result && (
         <>
-          {notes.length > 0 && (
+          {result.notes.length > 0 && (
             <ul className="pdf-notes">
-              {notes.map((note) => <li key={note}>{note}</li>)}
+              {result.notes.map((note) => <li key={note}>{note}</li>)}
             </ul>
           )}
-          <ProcessedPdfActions fileName="merged.pdf" outputBytes={result} />
+          <ProcessedPdfActions fileName="merged.pdf" outputBytes={result.bytes} />
         </>
       )}
     </div>

@@ -121,6 +121,17 @@ describe('redact tool', () => {
     expect(button('Copy redacted text').disabled).toBe(false)
   })
 
+  it('says so when the picks match only what Spaces keeps', async () => {
+    const note = () => $<HTMLTextAreaElement>('textarea[aria-label="Redacted text"]').placeholder
+    await setup('John Smith\nKathmandu')
+    await pickTerm('\\s+', true)
+    expect(output()).toBe('')
+    expect(note()).toContain('your picks match only spaces or line breaks')
+    expect(note()).not.toContain('none of your picks')
+    act(() => button('Redact spaces').click())
+    expect(output()).toBe('John█Smith\nKathmandu')
+  })
+
   it('treats masking a character with itself as nothing hidden', async () => {
     await setup('a █ b')
     await pickTerm('█')
