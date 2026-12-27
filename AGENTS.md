@@ -68,7 +68,9 @@ missing from any of them, including the README table.
     styles `.shell-*` or a bare `button` under the tool's root
     (`toolbar-css.test.ts`).
   - `useToast.ts`: `{ toast, showToast, dismissToast }` — 4 s toast state.
-    `showToast(message, { label, run })` adds a button and stays 8 s.
+    `showToast(message, { label, run })` adds a button and stays 8 s. Used by
+    keyboard, it hands the focus back to where it was, else to the first
+    editable field in `#main-content`, unless `run` moved it.
   - `Toast.tsx`: render the state as `<Toast message={toast} />`, always
     mounted — a live region created together with its text often goes
     unannounced.
