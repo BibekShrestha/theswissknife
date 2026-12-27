@@ -21,8 +21,14 @@ export interface State {
   shift: ShiftId
 }
 
-/** Kathmandu (Ratna Park, roughly), on GPS. */
-export const DEFAULTS: State = { input: 'geo', zone: 'auto', e: '', n: '', lat: '27.7056', lon: '85.3147', shift: 'epsg6208' }
+/** Empty: with a sample point in the boxes, changing only one of them would convert a mix of both. */
+export const DEFAULTS: State = { input: 'geo', zone: 'auto', e: '', n: '', lat: '', lon: '', shift: 'epsg6208' }
+
+/** Kathmandu (Ratna Park, roughly), on GPS and on the grid. */
+export const SAMPLES: Record<InputKind, Partial<State>> = {
+  geo: { zone: 'auto', lat: '27.7056', lon: '85.3147' },
+  grid: { zone: 84, e: '630391.974', n: '3066418.735' },
+}
 
 const METRES = /^[0-9.+\-−]{0,20}$/
 const ANGLE = /^[0-9.+\-−°º'′’"″” :dmsNSEWnsew]{0,40}$/

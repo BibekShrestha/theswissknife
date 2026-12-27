@@ -33,6 +33,8 @@
 }
 .ncoord-pane h2 { font: var(--label); letter-spacing: var(--label-track); margin: 0; text-transform: uppercase; }
 .ncoord-step { color: var(--accent); font: 700 var(--fs-2xs) var(--font-mono); }
+.ncoord-pane > header button { font-size: var(--fs-sm); min-height: 28px; padding: 2px var(--sp-2); }
+@media (max-width: 760px) { .ncoord-pane > header button { min-height: 40px; min-width: 40px; } }
 .ncoord-body { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); }
 
 /* Segmented toggles; they wrap on a narrow screen rather than overflow. */

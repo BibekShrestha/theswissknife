@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { clearDrafts } from '../../shell/useDraft'
 import NepalCoordsTool from './index'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -10,6 +11,7 @@ let host: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  clearDrafts()
   vi.stubGlobal('matchMedia', (media: string) => ({ matches: false, media, addEventListener() {}, removeEventListener() {} }))
   history.replaceState(null, '', '/nepal-coords')
   host = document.createElement('div')
@@ -73,4 +75,72 @@ it('switches to each point’s own zone, unless one was picked', () => {
   kind('MUTM E/N')
   kind('Lat/lon')
   expect(zoneButton('84° E').getAttribute('aria-pressed')).toBe('true')
+})
+
+const button = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === name || b.getAttribute('aria-label') === name)
+const press = (name: string) => act(() => button(name)!.click())
+const boxes = () => [...host.querySelectorAll<HTMLInputElement>('.ncoord-fields input')]
+const values = () => boxes().map((b) => b.value)
+function type(el: HTMLInputElement, value: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+function pasteInto(el: HTMLInputElement, text: string) {
+  el.setSelectionRange(0, 0)
+  const event = new Event('paste', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'clipboardData', { value: { getData: () => text } })
+  act(() => { el.dispatchEvent(event) })
+}
+
+it('starts empty, and Sample and Clear can be undone until the next edit', () => {
+  expect(values()).toEqual(['', ''])
+  expect(host.textContent).toContain('Enter a latitude and a longitude.')
+  press('Sample')
+  expect(values()).toEqual(['27.7056', '85.3147'])
+  press('Clear point')
+  expect(button('Undo')).toBeUndefined() // only the sample went
+
+  type(boxes()[0], '28.2')
+  type(boxes()[1], '83.98')
+  press('Sample')
+  press('Undo')
+  expect(values()).toEqual(['28.2', '83.98'])
+  press('Clear point')
+  type(boxes()[0], '26')
+  expect(button('Undo')).toBeUndefined()
+  expect(values()).toEqual(['26', ''])
+})
+
+it('lets a pasted number replace the sample’s, not one of your own', () => {
+  press('Sample')
+  pasteInto(boxes()[0], '28.2')
+  expect([boxes()[0].selectionStart, boxes()[0].selectionEnd]).toEqual([0, 7])
+  type(boxes()[0], '28.2')
+  pasteInto(boxes()[0], '1')
+  expect(boxes()[0].selectionEnd).toBe(0)
+})
+
+it('brings the point and the list back after another tool, unless a link says otherwise', () => {
+  type(boxes()[0], '28.2')
+  type(boxes()[1], '83.98')
+  paste('BIR,26.4525,87.2718')
+  act(() => mismatch()!.querySelector('button')!.click())
+  const reopen = (hash: string) => {
+    act(() => root.unmount())
+    history.replaceState(null, '', `/nepal-coords${hash}`)
+    root = createRoot(host)
+    act(() => root.render(<NepalCoordsTool />))
+  }
+  reopen('')
+  expect(values()).toEqual(['28.2', '83.98'])
+  expect(location.hash).toBe('#i=geo&z=auto&lat=28.2&lon=83.98&s=epsg6208')
+  expect(summary()).toBe('1 converted')
+  press('Clear list')
+  expect(host.querySelector('.ncoord-batch-summary')).toBeNull()
+  press('Undo')
+  expect(summary()).toBe('1 converted')
+  reopen('#i=geo&z=auto&lat=27&lon=85&s=epsg6208')
+  expect(values()).toEqual(['27', '85'])
 })
