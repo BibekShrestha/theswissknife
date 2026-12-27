@@ -4,7 +4,7 @@ import { openPalette, paletteKeyLabel } from './palette'
 import { tools, type ToolMeta } from './registry'
 import { Link } from './router'
 import { toolMatches, useTaglines } from './taglines'
-import { useTheme } from './theme'
+import { SiteControls } from './SiteControls'
 
 export interface Category { id: ToolMeta['category']; name: string; short: string }
 
@@ -59,7 +59,6 @@ function ToolIndex({ query }: { query: string }) {
 const Knife = lazy(() => import('./Knife').catch(() => ({ default: () => null })))
 
 export function Landing() {
-  const [theme, toggleTheme] = useTheme()
   const [query, setQuery] = useState('')
   const filterRef = useRef<HTMLInputElement>(null)
   const indexRef = useRef<HTMLDivElement>(null)
@@ -81,12 +80,7 @@ export function Landing() {
           <span className="landing-brand-mark"><BladeMark /></span>
           <span><strong>The Swiss Knife</strong><small>theswissknife.com</small></span>
         </Link>
-        <a href="https://github.com/BibekShrestha/theswissknife" target="_blank" rel="noreferrer" className="landing-gh-link">
-          <span className="material-symbols-outlined" aria-hidden>code</span><span>GitHub</span>
-        </a>
-        <button className="theme-toggle" onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
-          <span className="material-symbols-outlined" aria-hidden>{theme === 'dark' ? 'light_mode' : 'dark_mode'}</span>
-        </button>
+        <SiteControls />
       </header>
 
       {/* One column of content: the hero, then the index. Wide screens pin the

@@ -468,12 +468,6 @@ code {
   gap: 6px;
 }
 
-@media (max-width: 620px) {
-  .palette-btn kbd {
-    display: none;
-  }
-}
-
 .icon-btn,
 .theme-toggle {
   color: var(--muted);
@@ -718,6 +712,8 @@ code {
 
 /* ---- Swiss drafting shell, adapted from the reference UI ---- */
 
+/* One 52px row. Search only grows into spare room; when there is none the badge
+   shrinks first, then the brand, and everything else keeps its size. */
 .shell-toolbar {
   align-items: center;
   border-bottom: 1px solid var(--border);
@@ -725,31 +721,19 @@ code {
   gap: 10px;
   min-height: 52px;
   flex-shrink: 0;
-  flex-wrap: wrap;
   background: var(--bg);
   padding: 6px clamp(10px, 2vw, 24px);
+  white-space: nowrap;
 }
+.shell-toolbar > * { flex-shrink: 0; }
+.shell-toolbar > button { align-items: center; display: inline-flex; gap: 6px; justify-content: center; }
+.shell-toolbar > button.on { background: var(--chip-on-bg); border-color: var(--chip-on-border); }
 
-.home-link {
-  align-items: center;
-  background: var(--text);
-  border-radius: var(--radius-sm);
-  color: var(--bg);
-  display: inline-flex;
-  flex: 0 0 auto;
-  height: 34px;
-  justify-content: center;
-  text-decoration: none;
-  width: 34px;
-}
-
-.home-link:hover { background: var(--text); filter: contrast(.82); }
-.shell-logo-mark { height: 23px; width: 23px; }
-.shell-tool-identity { display: flex; flex-direction: column; line-height: 1.05; }
+.shell-tool-identity { display: flex; flex-direction: column; flex-shrink: 1; line-height: 1.05; min-width: 0; }
 .shell-tool-identity > span { color: var(--muted); font: var(--fs-2xs) var(--font-mono); margin-top: 3px; }
-.shell-brand { font-size: 14px; letter-spacing: -.015em; }
-.shell-local-badge { border-left: 1px solid var(--border); padding-left: 12px; }
-.shell-toolbar .palette-btn { background: var(--panel); min-width: min(280px, 24vw); }
+.shell-brand { font-size: 14px; letter-spacing: -.015em; line-height: 1.6; overflow: hidden; text-overflow: ellipsis; }
+.shell-local-badge { border-left: 1px solid var(--border); flex-shrink: 99999; min-width: 0; overflow: hidden; padding-left: 12px; text-overflow: ellipsis; }
+.shell-toolbar > .palette-btn { background: var(--panel); flex: 999 0 auto; max-width: 280px; }
 .shell-toolbar .palette-btn-label { font-size: 12px; margin-right: auto; }
 .shell-gh-link {
   align-items: center;
@@ -761,11 +745,38 @@ code {
   font-size: 12px;
   gap: 5px;
   height: var(--control-h);
+  justify-content: center;
   padding: 0 9px;
   text-decoration: none;
 }
 .shell-gh-link:hover { border-color: var(--border-strong); }
 .shell-toolbar .theme-toggle { min-width: 36px; padding: 4px 8px; }
+
+@media (max-width: 1300px) {
+  .shell-local-badge, .shell-toolbar .palette-btn-label { display: none; }
+  .shell-toolbar > .palette-btn { flex: none; }
+}
+
+@media (max-width: 1120px) {
+  .shell-toolbar .shell-gh-link { display: none; }
+}
+
+/* The sidebar is a drawer here and takes the theme toggle. The brand fills the
+   row, so only the mode tabs, which ask for a full line, can wrap. */
+@media (max-width: 960px) {
+  .shell-toolbar { flex-wrap: wrap; row-gap: 6px; }
+  .shell-toolbar > .theme-toggle, .shell-toolbar > .spacer { display: none; }
+  .shell-tool-identity { flex: 1 1 0; min-width: 20px; }
+  .shell-modes { flex-basis: 100%; order: 1; overflow-x: auto; }
+}
+
+@media (max-width: 620px) {
+  .shell-toolbar { column-gap: 4px; }
+  .shell-toolbar > button { min-width: 36px; padding-inline: 8px; }
+  .shell-toolbar .palette-btn kbd { display: none; }
+  .shell-modes > * { width: 100%; }
+  .shell-modes button { flex: 1 0 auto; min-height: 40px; }
+}
 
 /* ---- landing page ----
    Wide: a fixed-height page, the tool index pinned left as a sidebar beside
@@ -812,21 +823,6 @@ code {
 .landing-brand > span:last-child { display: flex; flex-direction: column; line-height: 1; }
 .landing-brand strong { font-size: var(--fs-base); }
 .landing-brand small { color: var(--muted); font: var(--fs-2xs) var(--font-mono); margin-top: 4px; }
-.landing-gh-link {
-  align-items: center;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  display: inline-flex;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  gap: 5px;
-  height: var(--control-h);
-  justify-content: center;
-  padding: 0 10px;
-  text-decoration: none;
-}
-.landing-gh-link:hover { border-color: var(--border-strong); }
 .landing-header .theme-toggle { min-width: 36px; padding: 4px 8px; }
 
 .landing-stage {
@@ -1015,7 +1011,7 @@ code {
 @media (max-width: 880px) {
   .landing { height: auto; min-height: 100svh; overflow: visible; }
   .landing-header { position: sticky; }
-  .landing-brand, .landing-gh-link, .landing-header .theme-toggle { min-height: 44px; min-width: 44px; }
+  .landing-brand, .landing-header .shell-gh-link, .landing-header .theme-toggle { min-height: 44px; min-width: 44px; }
   .landing-stage { display: block; overflow: visible; }
   .landing-hero { display: block; max-width: 680px; padding: var(--sp-6) var(--sp-4) var(--sp-5); }
   /* One line here: "ONE TOOLBOX." is ~6.9em. */
@@ -1033,20 +1029,9 @@ code {
 }
 
 @media (max-width: 620px) {
-  .landing-brand small, .landing-gh-link > span:last-child, .landing-find button { display: none; }
-  .landing-gh-link { padding: 0; }
+  .landing-brand small, .landing-header .shell-gh-link > span:last-child, .landing-find button { display: none; }
+  .landing-header .shell-gh-link { padding: 0; }
   .landing-find input { padding-right: 12px; }
-}
-
-@media (max-width: 1120px) {
-  .shell-toolbar .palette-btn { min-width: 42px; }
-  .shell-toolbar .palette-btn-label { display: none; }
-}
-
-@media (max-width: 620px) {
-  .shell-toolbar { gap: 7px; }
-  .shell-tool-identity > span, .shell-local-badge, .shell-gh-link, .shell-toolbar .palette-btn-label, .shell-toolbar .palette-btn kbd { display: none; }
-  .shell-toolbar .palette-btn { min-width: 34px; width: 34px; }
 }
 
 /* ---- persistent tool index ---- */
@@ -1065,7 +1050,8 @@ code {
   min-width: 0;
 }
 
-.shell-menu-toggle { display: none; }
+/* Two classes, so a tool's own button rules cannot bring it back. */
+.shell-toolbar .shell-menu-toggle { display: none; }
 
 .tool-sidebar {
   background: var(--bg);
@@ -1138,21 +1124,15 @@ code {
 .tool-sidebar-empty { color: var(--muted); font-size: 12px; padding: 24px 8px; text-align: center; }
 
 .tool-sidebar-foot { align-items: center; border-top: 1px solid var(--border); display: flex; gap: 8px; justify-content: space-between; padding: 10px 12px; }
-.tool-sidebar-foot button { align-items: center; background: var(--panel); display: inline-flex; font: var(--fs-2xs) var(--font-mono); gap: 6px; }
-.tool-sidebar-foot button .material-symbols-outlined { font-size: 15px; }
+.tool-sidebar-foot > button { align-items: center; background: var(--panel); display: inline-flex; font: var(--fs-2xs) var(--font-mono); gap: 6px; }
+.tool-sidebar-foot > button .material-symbols-outlined { font-size: 15px; }
 .tool-sidebar-foot > span { color: var(--muted); font: var(--fs-2xs) var(--font-mono); text-transform: uppercase; }
 .tool-sidebar-backdrop { display: none; }
+/* Only the drawer needs these: beside a tool, the toolbar has them. */
+.tool-sidebar-foot > .theme-toggle, .tool-sidebar-foot > .shell-gh-link { display: none; }
 
 @media (max-width: 960px) {
-  .shell-menu-toggle {
-    align-items: center;
-    display: inline-flex;
-    flex: 0 0 34px;
-    height: 34px;
-    justify-content: center;
-    padding: 0;
-    width: 34px;
-  }
+  .shell-toolbar .shell-menu-toggle { display: inline-flex; padding: 0; width: 36px; }
   .tool-sidebar {
     bottom: 0;
     left: 0;
@@ -1163,6 +1143,10 @@ code {
     visibility: hidden;
   }
   .tool-sidebar.open { box-shadow: 12px 0 40px rgba(0,0,0,.22); transform: translateX(0); transition: transform 180ms ease; visibility: visible; }
+  .tool-sidebar-foot > button { min-height: 44px; }
+  .tool-sidebar-foot > .theme-toggle, .tool-sidebar-foot > .shell-gh-link { display: inline-flex; height: 44px; justify-content: center; min-width: 44px; padding: 0; }
+  .tool-sidebar-foot > .shell-gh-link { margin-left: auto; }
+  .tool-sidebar-foot > span, .tool-sidebar-foot > .shell-gh-link > span:last-child { display: none; }
   .tool-sidebar-backdrop {
     background: rgba(0,0,0,.42);
     border: 0;

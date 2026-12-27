@@ -142,3 +142,21 @@ describe('the landing hero search', () => {
     expect(document.activeElement).toBe(document.querySelector('.landing-find input'))
   })
 })
+
+describe('the tool index beside a tool', () => {
+  const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!
+
+  it('keeps the drawer and toolbar theme toggles in step', async () => {
+    await act(async () => navigate('/hash'))
+    await vi.waitFor(() => expect(button('.shell-toolbar .theme-toggle')).not.toBeNull())
+    const labels = () => [...document.querySelectorAll('.theme-toggle')].map((b) => b.getAttribute('aria-label'))
+    const [before] = labels()
+    expect(labels()).toEqual([before, before])
+    await act(async () => button('.tool-sidebar-foot .theme-toggle').click())
+    const [after] = labels()
+    expect(after).not.toBe(before)
+    expect(labels()).toEqual([after, after])
+    await act(async () => button('.shell-toolbar .theme-toggle').click())
+    expect(labels()).toEqual([before, before])
+  })
+})

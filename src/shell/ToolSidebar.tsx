@@ -4,6 +4,7 @@ import { useModalFocus } from './focus'
 import { categories } from './Landing'
 import { tools } from './registry'
 import { Link, navigate } from './router'
+import { SiteControls } from './SiteControls'
 import { toolMatches, useTaglines } from './taglines'
 
 interface ToolSidebarProps {
@@ -76,6 +77,7 @@ export function ToolSidebar({ path, open, onClose }: ToolSidebarProps) {
             Surprise me
           </button>
           <span>{tools.length} tools</span>
+          <SiteControls />
         </div>
       </aside>
     </>

@@ -51,11 +51,17 @@ missing from any of them, including the README table.
   their own folder and these `src/shell/` modules:
   - `router.ts`: `Link`/`navigate`/`usePath`
   - `theme.ts`: `useTheme`
-  - `ToolHeader.tsx`: the shared toolbar (menu, home mark, brand, ⌘K search,
-    GitHub, theme toggle). Pass `brand` (rendered as the page's `<h1>`, so a
-    tool's own titles start at `<h2>`), optional `localLabel`, optional
-    `beforeSwitcher` (tabs, badges) and `children` (action buttons after the
-    spacer).
+  - `ToolHeader.tsx`: the shared toolbar (menu, brand, ⌘K search, GitHub,
+    theme toggle). Pass `brand` (rendered as the page's `<h1>`, so a tool's
+    own titles start at `<h2>`), optional `localLabel` (the badge), optional
+    `beforeSwitcher` (mode tabs only) and `children` (action buttons after the
+    spacer). It is one 52 px row at every width: from 1300 px down there is
+    no badge and search is an icon; from 960 px down the sidebar is a drawer
+    that holds home, GitHub and the theme toggle, and the mode tabs get a
+    second row to themselves. Actions must fit beside the brand at 375 px
+    (icon only there, with an `aria-label` or `title`), and tool CSS never
+    styles `.shell-*` or a bare `button` under the tool's root
+    (`toolbar-css.test.ts`).
   - `useToast.ts`: `{ toast, showToast }` — 4 s toast state.
   - `Toast.tsx`: render the state as `<Toast message={toast} />`, always
     mounted — a live region created together with its text often goes
@@ -68,7 +74,7 @@ missing from any of them, including the README table.
     from the target and after 30 s).
 
   Everything else in `shell/` (App, Landing, Knife, ToolSidebar, CommandPalette,
-  palette, sidebar, BladeMark, ErrorBoundary, pwa, taglines, tool-copy) is
+  palette, sidebar, SiteControls, BladeMark, ErrorBoundary, pwa, taglines, tool-copy) is
   shell-internal; App
   already wraps every tool in `ErrorBoundary` and `Suspense`.
 - **Keep the shell tiny.** Shared additions must be generic UI patterns (toast,
