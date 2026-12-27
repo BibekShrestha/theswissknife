@@ -11,7 +11,7 @@ interface Props {
   result: Solved | Unsolved
   /** Plots that Clear and "Start from" replaced, for Undo. */
   replaced: Replaced[]
-  onChange: (plot: Plot, replaced?: Replaced[]) => void
+  onChange: (plot: Plot, replaced?: Replaced[], unit?: LengthUnit) => void
   onUnit: (unit: LengthUnit) => void
 }
 
@@ -71,14 +71,14 @@ export function PlotEditor({ plot, unit, result, replaced, onChange, onUnit }: P
   }
 
   const replace = (next: Plot) => {
-    onChange(next, [...replaced, { before: plot, after: next }])
+    onChange(next, [...replaced, { before: plot, unit, after: next }])
     setTool('corner')
     setFrom(null)
   }
 
   const onUndo = () => {
     const next = undoStep(plot, replaced)
-    onChange(next.plot, next.replaced)
+    onChange(next.plot, next.replaced, next.unit)
     setFrom(null)
   }
 

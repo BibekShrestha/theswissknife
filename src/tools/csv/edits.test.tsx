@@ -257,6 +257,61 @@ describe('leaving the tool', () => {
     expect(reloadPrompts()).toBe(true)
   })
 
+  describe('after a download', () => {
+    let saved: Blob[]
+    beforeEach(() => {
+      saved = []
+      URL.createObjectURL = vi.fn((blob: Blob) => (saved.push(blob), 'blob:x')) as typeof URL.createObjectURL
+      URL.revokeObjectURL = vi.fn()
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    })
+    const download = () => act(async () => button('Download the rows on screen').click())
+    const search = async (value: string) => {
+      await act(async () => setValue($<HTMLInputElement>('input[aria-label="Search rows"]')!, value))
+      await settle()
+    }
+
+    it('stops asking once every row is saved, until the next edit', async () => {
+      await editCell(0, 1, 'Edited name')
+      const byName = Array.from(host.querySelectorAll<HTMLButtonElement>('.csv-head-cell button')).find((b) =>
+        b.textContent?.includes('name'),
+      )!
+      await act(async () => byName.click())
+      await download()
+      expect(saved).toHaveLength(1)
+      expect(reloadPrompts()).toBe(false)
+      // The text still lacks the edit, so the count and the re-parse question stay.
+      expect(editsLabel()).toBe('1 edit')
+      await act(async () => button('Load sample CSV').click())
+      expect(confirmSpy).toHaveBeenCalledTimes(1)
+
+      await editCell(0, 1, 'Edited again')
+      expect(reloadPrompts()).toBe(true)
+    })
+
+    it('still asks when a search or a copy left rows unsaved', async () => {
+      await editCell(0, 1, 'Edited name')
+      await search('bhatt')
+      await download()
+      expect(saved).toHaveLength(1)
+      expect(reloadPrompts()).toBe(true)
+      await search('')
+      const writeText = vi.fn(async () => {})
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+      await act(async () => button('Copy the rows on screen').click())
+      expect(writeText).toHaveBeenCalledTimes(1)
+      expect(reloadPrompts()).toBe(true)
+    })
+  })
+
+  it('stops asking once the edits were discarded', async () => {
+    await editCell(0, 1, 'Edited name')
+    confirmSpy.mockReturnValue(true)
+    await act(async () => button('Load sample CSV').click())
+    await settle()
+    expect(reloadPrompts()).toBe(false)
+  })
+
   it('Clear lets go of all of it', async () => {
     await editCell(0, 1, 'Edited name')
     await act(async () => button('Show the pasted text').click())
