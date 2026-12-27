@@ -515,7 +515,8 @@ the precache list built by `scripts/sw-manifest.ts`.
 - `tools/qr/` — QR generator: `uqr` encodes, our own `render.ts` draws (one
   path string feeds both SVG and canvas via `Path2D`). Scan check decodes the
   render with `BarcodeDetector` where the browser has one. Only style settings
-  are persisted — never content (Wi-Fi passwords). The Scan tab (`#scan`,
+  are persisted — never content; the form is kept in memory for a visit to
+  another tool, without Wi-Fi passwords (`keptFields`). The Scan tab (`#scan`,
   `scan/`) is a lazy chunk. `scan.worker.ts` runs ZXing-C++ (`zxing-wasm`,
   every code in the image) and, only when it finds nothing, OpenCV's WeChat
   CNN decoder (`qr-scanner-wechat`, ~2.5 MB gz, dynamically imported),
@@ -599,7 +600,8 @@ the precache list built by `scripts/sw-manifest.ts`.
   away. Its beforeunload prompt is registered at module level and asks while
   there are `unsaved` edits, whichever tool is showing: a download that holds
   every row clears that flag, a filtered download or a copy does not. Clear
-  resets the whole store.
+  resets the whole store; its Undo puts the snapshot back (`restoreSession`).
+  `edits` lists each changed cell with its old row, for Undo edit (⌘Z).
   Enter in the cell editor moves to the next row, found by row rather than
   position because the edit may re-sort or filter out its own.
 - `tools/html-table/` — parses pasted HTML with `DOMParser` (inert: no scripts
@@ -861,7 +863,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   inverse; `reference.json` is pyproj's Karney polygon area and inverse
   distances (`geodesy.test.ts`: 1e-7 relative at plot scale, 1 mm on
   sides). `sketch.ts` turns an outline into a plot with sides and fan
-  diagonals from A. The dropped file never enters the fragment. Fragment:
+  diagonals from A. The dropped file never enters the fragment. The fragment
+  names only the open form, so `land.fragment` remembers the last one written
+  and a return to it (Back) shows the draft. Fragment:
   `#m=<mode>&v=<a_b_c>&u=<unit>`, or for a plot `p`/`c`/`s`/`d`/`g`/`u`
   (`share.ts`).
 - `tools/nepal-coords/` — Nepal's MUTM grid ⇄ latitude/longitude, no
