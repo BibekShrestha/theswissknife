@@ -389,3 +389,8 @@
   .bin-label { max-width: 45%; }
   .bin-hex { font-size: var(--fs-xs); }
 }
+
+@media (max-width: 460px) {
+  .bin-input > header { column-gap: var(--sp-2); }
+  .bin-input .bin-meta { flex-basis: 100%; order: 1; }
+}
