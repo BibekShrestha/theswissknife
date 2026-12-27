@@ -217,17 +217,34 @@ const QUERIES: Record<string, string | string[]> = {
   convert: 'convert',
   'days between two dates': 'dates',
   'days between 2 dates': 'dates',
+  'weeks between dates': 'dates',
+  'generate qr code': 'qr',
+  'how to generate a qr code': 'qr',
+  'create qr code': 'qr',
+  'jpeg to pdf': 'pdf',
+  'convert jpeg to pdf': 'pdf',
+  'pdf converter': 'pdf',
+  'convert text to base64': 'codec',
+  'convert url to qr code': 'qr',
+  'convert sqlite to csv': 'sqlite',
+  'convert cidr to ip range': 'cidr',
+  'create uuid': 'uuid',
+  'create jwt': 'jwt',
+  'diff checker': 'diff',
+  'protobuf to json': 'binary',
+  'english to nepali date': 'nepali-date',
   'convert csv': 'csv',
 }
 
 /** Complete matches: none of these may say "No exact match". */
-const EXACT = ['png t', 'image t', 'jpg to p', 'convert csv', 'convert image', 'convert yaml to json', 'timezone converter', 'convert csv to json', 'convert json to csv', 'csv to json converter', 'convert', 'days between two dates', 'one time password generator', 'text to qr image', 'pdf to text']
+const EXACT = ['generate qr code', 'create uuid', 'convert text to base64', 'convert jpeg to pdf', 'diff checker', 'yaml to json onl', 'json viewer o', 'gps from photo', 'png t', 'image t', 'jpg to p', 'convert csv', 'convert image', 'convert yaml to json', 'timezone converter', 'convert csv to json', 'convert json to csv', 'csv to json converter', 'convert', 'days between two dates', 'one time password generator', 'text to qr image', 'pdf to text']
 
 /** Jobs no tool does, though some tool has all their words: only ever the closest tools. */
 const NOT_OFFERED = [
   'password generator', 'generate password', 'generate passwords', 'password generator online', 'image to text', 'convert image to text',
   'image to text converter', 'text from image', 'extract text from images', 'scan text from image', 'jpg to text', 'png to text',
   'read text from image', 'extract text from png', 'convert heic', 'heic converter', 'convert pem to der', 'convert pdf to markdown', 'convert json to excel',
+  'png to svg', 'pdf to html', 'html to markdown', 'python to curl', 'rotate image', 'barcode generator', 'what is my ip', 'excel viewer', 'protobuf to json',
 ]
 
 const wrong = (first: (query: string) => string | undefined) =>

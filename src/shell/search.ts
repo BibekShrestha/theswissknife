@@ -37,11 +37,14 @@ export const commands: Command[] = [
 const FILLER =
   'a an and are as at browser by can do file files for free from how i in into is it make me my of on online or that the this to tool tools what when with you your'.split(' ')
 
+/** "create a uuid" is a "UUID generator": one word that starts both "generate" and "generator". */
+const MAKE = 'create generate generator make maker'.split(' ')
+
 const split = (text = '') => text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
 
 /** The words that carry the query. One that is all filler ("to", on the way to "toml") keeps them. */
 function terms(query: string): string[] {
-  const all = split(query)
+  const all = split(query).map((word) => (MAKE.includes(word) ? 'generat' : word))
   const rest = all.filter((word) => !FILLER.includes(word))
   return rest.length ? rest : all
 }
@@ -161,6 +164,10 @@ export function rank(list: Command[], query: string): Results<Command> {
   const words = terms(query)
   if (!words.length) return { found: [], partial: false }
   const all = closest(list, words, distance)
+  if (all.missed && words.length > 1 && FILLER.some((filler) => filler.startsWith(words[words.length - 1]))) {
+    const typed = rank(list, words.slice(0, -1).join(' ')) // "online" is on its way
+    if (!typed.partial && typed.found.length) return typed
+  }
   if (!all.missed) return { found: all.found, partial: !!all.unsure || isNotOffered(words) }
   const { found } = closest(
     list.map((command) => ({ ...command, hint: '', category: '' })),
