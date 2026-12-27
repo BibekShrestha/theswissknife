@@ -69,6 +69,37 @@ describe('the export size', () => {
     expect(stored().px).toBe(64)
   })
 
+  // Applying the size moves nothing above Download, or a click there would miss it.
+  it('warns about the size being typed, before it is applied', () => {
+    const warnings = () => host.querySelector('.qr-warnings')?.textContent ?? ''
+    mount()
+    pick('custom')
+    type(px()!, '80')
+    expect(warnings()).toContain('px per module at 80px')
+    expect(stored().px).toBe(1024)
+    const typed = warnings()
+    act(() => px()!.blur())
+    expect(warnings()).toBe(typed)
+    expect(stored().px).toBe(80)
+
+    act(() => px()!.focus())
+    type(px()!, '')
+    expect(warnings()).toBe(typed)
+    type(px()!, '1024')
+    expect(warnings()).toBe('')
+    expect(stored().px).toBe(80)
+    act(() => { px()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+    expect(warnings()).toBe('')
+    expect(stored().px).toBe(1024)
+
+    // Below the limit the warning names the size that will be applied.
+    type(px()!, '9')
+    expect(warnings()).toContain('at 64px')
+    pick('512')
+    expect(warnings()).toBe('')
+    expect(stored().px).toBe(512)
+  })
+
   it('opens on a remembered custom size without taking focus', () => {
     localStorage.setItem('qr.settings.v1', JSON.stringify({ px: 777 }))
     mount()

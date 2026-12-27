@@ -54,7 +54,12 @@ export interface Summary {
   needsCrs?: boolean
   crs?: { label: string; proj: string }
   /** DXF → KML: what the file itself suggests (our CRS comment, or degrees). */
-  suggestion?: { proj: string; reason: string }
+  suggestion?: {
+    proj: string
+    reason: string
+    /** Set for a comment once a CRS is chosen: whether the two put this drawing in different places. */
+    differs?: boolean
+  }
   facts: [string, string][]
   counts: [string, number][]
   hasZ: boolean
@@ -356,6 +361,20 @@ function looksLikeUtm(features: Feature[]) {
   return b.minX > 100_000 && b.maxX < 900_000 && b.minY > -1 && b.maxY < 10_000_000 && b.maxX - b.minX < 800_000
 }
 
+/**
+ * Whether two systems give different drawing coordinates for the places in
+ * the box: compared by value, since one grid can be spelled many ways.
+ * `scale` is the drawing units → CRS units factor, `tolerance` in drawing units.
+ */
+function gridsDiffer(a: Crs, b: Crs, box: ReturnType<typeof bounds>, scale: (crs: Crs) => number, tolerance: number) {
+  if (a.proj === b.proj) return false
+  return [[box.minX, box.minY], [box.maxX, box.maxY]].some(([lon, lat]) => {
+    const p = a.forward(lon, lat), q = b.forward(lon, lat)
+    // A corner the chosen system can't express says nothing about the other.
+    return p.every(Number.isFinite) && p.some((v, i) => !(Math.abs(v / scale(a) - q[i] / scale(b)) < tolerance))
+  })
+}
+
 // Parsed DXF is cached between runs: changing the CRS or a checkbox re-uses it.
 let cache: { key: string; read: ReturnType<typeof readDxf>; encoding: string } | null = null
 
@@ -405,7 +424,8 @@ export async function dxfToKml(name: string, bytes: Uint8Array, options: DxfToKm
 
     const crs = parseProj(options.crs)
     if (crs.datumWarning) notes.unshift({ level: 'warn', text: crs.datumWarning })
-    const toCrs = crs.kind === 'geographic' ? 1 : (unitEntry?.metres ?? crs.unitMetres) / crs.unitMetres
+    const scaleTo = (c: Crs) => (c.kind === 'geographic' ? 1 : (unitEntry?.metres ?? c.unitMetres) / c.unitMetres)
+    const toCrs = scaleTo(crs)
     const zMetres = unitEntry?.metres ?? (crs.kind === 'projected' ? crs.unitMetres : 1)
     if (crs.kind === 'projected' && !unitEntry) notes.push({ level: 'info', text: `The DXF doesn't say what its units are, so drawing units were taken as the CRS's ${crs.unitLabel}. Pick the drawing units if that's wrong.` })
 
@@ -440,6 +460,12 @@ export async function dxfToKml(name: string, bytes: Uint8Array, options: DxfToKm
     if (bad) notes.push({ level: 'warn', text: `${plural(bad, 'vertex', 'vertices')} fell outside the valid range of ${crs.label} and ${bad === 1 ? 'was' : 'were'} left out — check the coordinate system and units.` })
 
     const geo = bounds(features)
+    if (suggestion && read.crsComment) {
+      try {
+        // Within 1 mm, or about as much in degrees.
+        suggestion.differs = gridsDiffer(crs, parseProj(read.crsComment), geo, scaleTo, crs.kind === 'geographic' ? 1e-8 : 0.001 / zMetres)
+      } catch { /* a comment that can't be read names no grid */ }
+    }
     if (crs.kind === 'projected' && (geo.maxX - geo.minX > 30 || geo.maxY - geo.minY > 30)) {
       notes.push({ level: 'warn', text: `The result spans ${Math.round(geo.maxX - geo.minX)}° of longitude and ${Math.round(geo.maxY - geo.minY)}° of latitude — far more than a site drawing usually covers. The coordinate system or the drawing units may be wrong.` })
     }

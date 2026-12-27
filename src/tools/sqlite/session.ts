@@ -49,6 +49,8 @@ export interface Session {
   dirty: boolean
   /** Edits not yet exported — what closing, opening another file or leaving the page would lose. */
   unsaved: boolean
+  /** An export is waiting or running; closing now would stop its worker and lose the file. */
+  exporting: boolean
   notice: string | null
   /** Bumped whenever the data may have changed, so the browser refetches its page. */
   generation: number
@@ -74,6 +76,7 @@ const initial = (): Session => ({
   running: false,
   dirty: false,
   unsaved: false,
+  exporting: false,
   notice: null,
   generation: 0,
   draft: null,

@@ -20,6 +20,13 @@ describe('blockingFlag', () => {
   it('notices syntax that would change meaning without the flag', () => {
     expect(blockingFlag('\\p{Lu}\\-x', 'u')).toEqual({ flag: 'u', needed: true })
     expect(blockingFlag('\\p{Nonsense}', 'u')).toEqual({ flag: 'u', needed: true })
+    for (const pattern of ['[[a-z][0-9]]\\-', '[a[b]]\\-', '[^x[a[b]]]\\-']) {
+      expect(blockingFlag(pattern, 'v')).toEqual({ flag: 'v', needed: true })
+    }
+    // brackets, but no class inside another
+    for (const pattern of ['[a][b]\\-', '[\\[a]\\-', '\\[[a]\\-', '\\[([^[\\]]+)\\]']) {
+      expect(blockingFlag(pattern, 'v')).toEqual({ flag: 'v', needed: false })
+    }
     // an escaped backslash, then a plain p
     expect(blockingFlag('\\\\p\\-', 'u')).toEqual({ flag: 'u', needed: false })
   })
