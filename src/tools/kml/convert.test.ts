@@ -172,6 +172,33 @@ describe('DXF → KML', () => {
     expect(result.summary.suggestion?.proj).toBe('+proj=longlat +datum=WGS84 +no_defs')
   })
 
+  it('says when the grid in the file’s comment is not the one it was read in', async () => {
+    const utm44 = '+proj=utm +zone=44 +datum=WGS84 +units=m +no_defs'
+    const differs = async (comment: string, crs: string, units = 'auto', at = [650000, 3000000]) => {
+      const dxf = `${comment && `999\nCRS: ${comment}\n`}0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n${at[0]}\n20\n${at[1]}\n11\n${at[0] + 1}\n21\n${at[1] + 1}\n0\nENDSEC\n0\nEOF\n`
+      const result = await dxfToKml('grid.dxf', enc(dxf), { ...toKml, crs, units })
+      if (!result.ok) throw new Error(result.error)
+      return result.summary.suggestion?.differs
+    }
+    // the same grid, written another way
+    expect(await differs(utm44, utm44)).toBe(false)
+    expect(await differs(utm44, '  +units=m +type=crs +zone=44 +proj=utm +ellps=WGS84')).toBe(false)
+    expect(await differs(utm44, '+proj=tmerc +lat_0=0 +lon_0=81 +k_0=0.9996 +x_0=500000 +y_0=0 +datum=WGS84')).toBe(false)
+    expect(await differs(mutmProj(84), mutmProj(84).replace('+k=', '+k_0='))).toBe(false)
+    // drawing units picked by hand make the grid's own unit irrelevant
+    expect(await differs(utm44, utm44.replace('=m ', '=ft '), 'm')).toBe(false)
+
+    // another grid, however close
+    expect(await differs(utm44, utm44.replace('44', '45'))).toBe(true)
+    expect(await differs(utm44, utm44.replace('=m ', '=ft '))).toBe(true)
+    expect(await differs(mutmProj(84), mutmProj(84).replace('293.17', '293.67'))).toBe(true)
+    expect(await differs('+proj=longlat +datum=WGS84 +no_defs', utm44, 'auto', [85.32, 27.71])).toBe(true)
+
+    // nothing to compare: no comment (a degrees guess is not the file's word), or one that can't be read
+    expect(await differs('', utm44, 'auto', [85.32, 27.71])).toBeUndefined()
+    expect(await differs('+proj=nope', utm44)).toBeUndefined()
+  })
+
   it('puts a Nepal MUTM drawing where it belongs, and back', async () => {
     const dxf = '0\nSECTION\n2\nENTITIES\n0\nPOINT\n8\n0\n10\n630391.974\n20\n3066418.735\n0\nENDSEC\n0\nEOF\n'
     const unset = await dxfToKml('mutm.dxf', enc(dxf), toKml)

@@ -70,7 +70,7 @@ function download(data: BlobPart, name: string, type: string) {
 
 const {
   setOpened, setOpening, setInfo, setSchema, setCounts, setTab, setTable, setSort, setOffset,
-  setPage, setPageError, setTotal, setSql, setScript, setRunning, setDirty, setUnsaved, setNotice,
+  setPage, setPageError, setTotal, setSql, setScript, setRunning, setDirty, setUnsaved, setExporting, setNotice,
   setGeneration, setDraft, setImportRun,
 } = setters
 
@@ -83,7 +83,7 @@ export default function SqliteTool() {
   // Everything about the open database is held outside the component (see session.ts).
   const {
     opened, opening, info, schema, counts, tab, table, sort, offset, page, pageError, total, sql,
-    script, running, dirty, unsaved, notice, generation, draft, importRun,
+    script, running, dirty, unsaved, exporting, notice, generation, draft, importRun,
   } = useSession()
   const [dragging, setDragging] = useState(false)
 
@@ -455,6 +455,7 @@ export default function SqliteTool() {
 
   const exportDb = async () => {
     const runner = getRunner()
+    setExporting(true)
     try {
       const bytes = await runner.call('export', {})
       const name = dirty && opened?.size !== null ? `${stem}-edited.sqlite` : `${stem}.sqlite`
@@ -463,6 +464,8 @@ export default function SqliteTool() {
       showToast(`Saved ${name} · ${formatBytes(bytes.length)}`)
     } catch (error) {
       report(error)
+    } finally {
+      setExporting(false)
     }
   }
 
@@ -570,11 +573,11 @@ export default function SqliteTool() {
         </button>
         {opened && (
           <>
-            <button type="button" onClick={() => void exportDb()} title="Download this in-browser copy as a .sqlite file">
+            <button type="button" onClick={() => void exportDb()} disabled={exporting} title="Download this in-browser copy as a .sqlite file">
               <span className="material-symbols-outlined" aria-hidden>download</span>
-              <span className="sqlite-btn-label">Export .sqlite</span>
+              <span className={`sqlite-btn-label${exporting ? ' is-busy' : ''}`}>{exporting ? 'Exporting…' : 'Export .sqlite'}</span>
             </button>
-            <button type="button" onClick={close} aria-label="Close database" title="Close database">
+            <button type="button" onClick={close} disabled={exporting} aria-label="Close database" title={exporting ? 'Wait for the export to finish' : 'Close database'}>
               <span className="material-symbols-outlined" aria-hidden>close</span>
             </button>
           </>

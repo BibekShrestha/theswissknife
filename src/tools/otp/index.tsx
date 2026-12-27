@@ -48,6 +48,7 @@ export default function OtpTool() {
   const [counters, setCounters] = useState<Record<string, bigint>>({})
   const [selected, setSelected] = useState<string | null>(null)
   const [window, setWindow] = useState(1)
+  const [check, setCheck] = useState('')
   const [dragging, setDragging] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const scanner = useRef<ReturnType<typeof createScanner> | null>(null)
@@ -80,6 +81,8 @@ export default function OtpTool() {
   const periodWaits = settings.type === 'totp' && periodDraft !== null && periodDraft !== String(settings.period)
   const nextPeriod = periodDraft === null ? null : limited(periodDraft, 1, MAX_PERIOD)
   const activeWaits = periodWaits && !!active?.manual
+  // Held here so the code being checked outlasts the wait; another account starts empty.
+  useEffect(() => setCheck(''), [active?.id])
   const counterOf = (e: Entry) => counters[e.id] ?? e.account?.counter ?? 0n
 
   const addFiles = useCallback((files: File[]) => {
@@ -262,6 +265,8 @@ export default function OtpTool() {
               onCounter={(c) => setCounters((m) => ({ ...m, [active.id]: c }))}
               window={window}
               onWindow={setWindow}
+              check={check}
+              onCheck={setCheck}
               reveal={reveal}
               copy={copy}
             />

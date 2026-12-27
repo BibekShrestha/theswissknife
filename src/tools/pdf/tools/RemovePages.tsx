@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { FileDropzone, FileList } from '../components/FileDropzone'
 import { ProcessedPdfActions } from '../components/ProcessedPdfActions'
 import { ErrorText } from '../components/ErrorText'
+import { useJobResult } from '../components/useJobResult'
 import { PageCard, PageGrid, PagesLoading, SelectionBar, usePageSelection } from '../components/PageGrid'
 import { usePdfDocument } from '../components/usePdfDocument'
-import { describeError } from '../lib/errors'
 import { readBytes } from '../lib/files'
 import { describePages } from '../lib/pages'
 import { runPdfJob } from '../runner'
@@ -14,27 +14,15 @@ export function RemovePages() {
   const [files, setFiles] = useState<File[]>([])
   const { doc, error: loadError, loading } = usePdfDocument(files[0])
   const { selected, toggle, set } = usePageSelection(doc)
-  const [processing, setProcessing] = useState(false)
-  const [result, setResult] = useState<{ bytes: Uint8Array; spec: string; doc: unknown } | null>(null)
-  const [error, setError] = useState('')
 
   const total = doc?.numPages ?? 0
   const spec = describePages([...selected].sort((a, b) => a - b))
   const left = total - selected.size
+  const { run, running: processing, result, error } = useJobResult<Uint8Array>([doc, spec])
 
   async function handleRemove() {
     if (files.length === 0 || selected.size === 0) return
-    setProcessing(true)
-    setResult(null)
-    setError('')
-
-    try {
-      setResult({ bytes: await runPdfJob('remove-pages', { bytes: await readBytes(files[0]), spec }), spec, doc })
-    } catch (e) {
-      setError(describeError(e))
-    } finally {
-      setProcessing(false)
-    }
+    await run(async () => runPdfJob('remove-pages', { bytes: await readBytes(files[0]), spec }))
   }
 
   return (
@@ -79,9 +67,8 @@ export function RemovePages() {
 
       <ErrorText message={error} />
 
-      {/* a result is shown only for the file and pages it was made from */}
-      {result && result.spec === spec && result.doc === doc && (
-        <ProcessedPdfActions fileName="trimmed.pdf" outputBytes={result.bytes} />
+      {result && (
+        <ProcessedPdfActions fileName="trimmed.pdf" outputBytes={result} />
       )}
     </div>
   )

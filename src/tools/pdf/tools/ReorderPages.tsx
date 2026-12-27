@@ -5,11 +5,11 @@ import { CSS } from '@dnd-kit/utilities'
 import { FileDropzone, FileList } from '../components/FileDropzone'
 import { ProcessedPdfActions } from '../components/ProcessedPdfActions'
 import { ErrorText } from '../components/ErrorText'
+import { useJobResult } from '../components/useJobResult'
 import { PagesLoading } from '../components/PageGrid'
 import { PageThumb } from '../components/PageThumb'
 import { Sortable } from '../components/Sortable'
 import { pageRange, useDocState, usePdfDocument } from '../components/usePdfDocument'
-import { describeError } from '../lib/errors'
 import { readBytes } from '../lib/files'
 import { runPdfJob } from '../runner'
 import { SubtoolHeader } from '../components/SubtoolHeader'
@@ -36,26 +36,14 @@ export function ReorderPages() {
   const [files, setFiles] = useState<File[]>([])
   const { doc, error: loadError, loading } = usePdfDocument(files[0])
   const [order, setOrder] = useDocState(doc, pageRange)
-  const [processing, setProcessing] = useState(false)
-  const [result, setResult] = useState<{ bytes: Uint8Array; spec: string; doc: unknown } | null>(null)
-  const [error, setError] = useState('')
 
   const spec = order.map((i) => i + 1).join(',')
   const changed = order.some((page, i) => page !== i)
+  const { run, running: processing, result, error } = useJobResult<Uint8Array>([doc, spec])
 
   async function handleReorder() {
     if (files.length === 0 || !changed) return
-    setProcessing(true)
-    setResult(null)
-    setError('')
-
-    try {
-      setResult({ bytes: await runPdfJob('reorder', { bytes: await readBytes(files[0]), spec }), spec, doc })
-    } catch (e) {
-      setError(describeError(e))
-    } finally {
-      setProcessing(false)
-    }
+    await run(async () => runPdfJob('reorder', { bytes: await readBytes(files[0]), spec }))
   }
 
   return (
@@ -96,8 +84,8 @@ export function ReorderPages() {
 
       <ErrorText message={error} />
 
-      {result && result.spec === spec && result.doc === doc && (
-        <ProcessedPdfActions fileName="reordered.pdf" outputBytes={result.bytes} />
+      {result && (
+        <ProcessedPdfActions fileName="reordered.pdf" outputBytes={result} />
       )}
     </div>
   )

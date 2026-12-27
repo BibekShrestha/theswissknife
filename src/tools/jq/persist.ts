@@ -14,7 +14,7 @@ export interface SavedState extends AppState {
 }
 
 const STORAGE_KEY = 'jqplay.state.v1'
-/** The user's sessions that an edited link or a restore replaced, latest last. */
+/** The user's sessions that something else replaced, latest last. */
 const SET_ASIDE_KEY = 'jqplay.set-aside.v1'
 export const MAX_KEPT = 10
 
@@ -140,6 +140,17 @@ export function sameState(a: AppState, b: AppState): boolean {
   )
 }
 
+/** Whether `a` has nothing `b` lacks: the same session, or the same one without its input (cleared, or too large to save). */
+export function addsNothing(a: AppState, b: AppState): boolean {
+  return sameState(a, b) || sameState(a, { ...b, input: '' })
+}
+
+/** `list` with `state` as its latest, unless another entry already covers it. */
+export function keep(list: AppState[], state: AppState): AppState[] {
+  if (list.some((s) => !sameState(state, s) && addsNothing(state, s))) return list
+  return [...list.filter((s) => !addsNothing(s, state)), state].slice(-MAX_KEPT)
+}
+
 /** False for an untouched example (the sample is one), an example with its input cleared, and an empty session. */
 export function holdsWork({ filter, input, options }: AppState): boolean {
   if (!input.trim()) return filter.trim() !== '' && !examples.some((ex) => ex.filter === filter)
@@ -182,13 +193,28 @@ export type SaveResult = 'saved' | 'without-input' | 'failed'
 /**
  * A session too big for storage is saved without its input: leaving the
  * previous one there would bring it back on reload as if it were current.
+ * Sessions set aside give way first, the latest last of all: useSession still
+ * has them in memory, while this may be the only copy of what is on screen.
  */
 export function saveState(state: SavedState): SaveResult {
+  const json = JSON.stringify(state)
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    localStorage.setItem(STORAGE_KEY, json)
     return 'saved'
   } catch {
     // too large, or storage full or unavailable
+  }
+  const aside = loadSetAside()
+  for (const left of [1, 0]) {
+    if (aside.length <= left) continue
+    try {
+      if (left) localStorage.setItem(SET_ASIDE_KEY, JSON.stringify(aside.slice(-left)))
+      else localStorage.removeItem(SET_ASIDE_KEY)
+      localStorage.setItem(STORAGE_KEY, json)
+      return 'saved'
+    } catch {
+      writeSetAside(aside) // that was not enough, so keep them
+    }
   }
   try {
     localStorage.removeItem(STORAGE_KEY)
@@ -204,26 +230,31 @@ export function loadSetAside(): AppState[] {
   return Array.isArray(raw) ? raw.flatMap((entry) => normalize(entry) ?? []) : []
 }
 
-/** Change the sessions set aside: `out` is on screen again, `add` no longer is. Older ones go only when there is no room. */
-export function updateSetAside({ out, add }: { out?: AppState; add?: AppState }) {
-  const next = loadSetAside().filter((s) => !(out && sameState(s, out)) && !(add && sameState(s, add)))
-  if (add) next.push(add)
-  try {
-    if (!next.length) return localStorage.removeItem(SET_ASIDE_KEY)
-  } catch {
-    return // storage unavailable
-  }
-  for (let from = Math.max(0, next.length - MAX_KEPT); from < next.length; from++) {
+/** Older ones go only when there is no room. */
+function writeSetAside(list: AppState[]) {
+  for (let from = 0; from < list.length; from++) {
     try {
-      return localStorage.setItem(SET_ASIDE_KEY, JSON.stringify(next.slice(from)))
+      return localStorage.setItem(SET_ASIDE_KEY, JSON.stringify(list.slice(from)))
     } catch {
       // no room: try without the oldest — useSession still has them all in memory
     }
   }
 }
 
-/** Put the saved session out of the way of an edited link's. Moved, not copied: two copies may not fit. */
-export function setAsideSaved(): AppState | null {
+/** Change the sessions set aside: `out` is on screen again, `add` no longer is. */
+export function updateSetAside({ out, add }: { out?: AppState; add?: AppState }) {
+  const rest = loadSetAside().filter((s) => !(out && addsNothing(s, out)))
+  const next = add ? keep(rest, add) : rest
+  try {
+    if (!next.length) return localStorage.removeItem(SET_ASIDE_KEY)
+  } catch {
+    return // storage unavailable
+  }
+  writeSetAside(next)
+}
+
+/** Put the saved session out of the way of what replaces it. Moved, not copied: two copies may not fit. */
+export function setAsideSaved(): SavedState | null {
   const saved = loadSaved()
   if (!saved || !holdsWork(saved)) return null
   try {

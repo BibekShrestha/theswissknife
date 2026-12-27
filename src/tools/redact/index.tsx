@@ -174,7 +174,9 @@ export default function RedactTool() {
     scope === 'picked' && picks.length === 0
       ? 'Nothing is hidden yet.\n\nSelect text in the source and press Redact selection, or add a word or pattern above.'
       : scope === 'picked' && hidden === 0
-        ? 'Nothing is hidden yet: none of your picks match this text.'
+        ? report?.counts.some((count) => count > 0)
+          ? 'Nothing is hidden yet: your picks match only spaces or line breaks, which are kept.'
+          : 'Nothing is hidden yet: none of your picks match this text.'
         : 'Nothing is hidden: this text comes out exactly as you wrote it.'
   const counts = useMemo(() => measure(deferred), [deferred])
   const notes = useMemo(

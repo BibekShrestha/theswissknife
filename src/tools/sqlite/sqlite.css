@@ -105,7 +105,7 @@
   .sqlite-app { height: auto; min-height: 100dvh; overflow: visible; }
   .sqlite-body { grid-template-columns: minmax(0, 1fr); }
   .sqlite-side { border-bottom: 1px solid var(--border); border-right: 0; max-height: 38vh; }
-  .sqlite-btn-label { display: none; }
+  .sqlite-btn-label:not(.is-busy) { display: none; }
 }
 
 /* ---- schema sidebar ------------------------------------------------- */
