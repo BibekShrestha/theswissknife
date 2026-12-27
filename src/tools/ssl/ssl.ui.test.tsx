@@ -176,7 +176,7 @@ describe('SSL input: Undo and leaving the tool', () => {
   })
 
   it('keeps certificates, CSRs and public keys', async () => {
-    const text = fx('test-rsa.cert.pem') + fx('test-rsa.csr.pem') + fx('test-ssh-rsa.pub')
+    const text = fx('test-rsa.cert.pem') + fx('test-rsa.csr.pem') + fx('test-rsa.spki.pem') + fx('test-ssh-rsa.pub') + fx('test-ssh-ed25519.rfc4716.pub')
     await inspect(await mount(), text)
     expect(box(await revisit()).value).toBe(text)
   })
@@ -190,6 +190,10 @@ describe('SSL input: Undo and leaving the tool', () => {
     ['a truncated key', () => cert() + fx('test-rsa.pkcs8.pem').slice(0, 300)],
     ['a key without its BEGIN line', () => cert() + fx('test-rsa.pkcs8.pem').split('\n').slice(1).join('\n')],
     ['a key under a certificate label', () => fx('test-rsa.pkcs8.pem').replaceAll('PRIVATE KEY', 'CERTIFICATE')],
+    ['a secret in authorized_keys options', () => `environment="TOKEN=abc" ${fx('test-ssh-rsa.pub')}`],
+    ['a secret in a PEM header', () => cert().replace('-----\n', '-----\nPassword: abc\n\n')],
+    ['a secret in an SSH2 header', () => fx('test-ssh-ed25519.rfc4716.pub').replace('Comment:', 'x-password: abc\nComment:')],
+    ['a trusted certificate, which can have more after it', () => cert().replaceAll('CERTIFICATE', 'TRUSTED CERTIFICATE')],
     ['a key in a format the tool does not read', () => cert() + '-----BEGIN PGP PRIVATE KEY BLOCK-----\nAAAA\n-----END PGP PRIVATE KEY BLOCK-----'],
   ])('does not keep %s, nor what was there before', async (_, text) => {
     const el = await mount()

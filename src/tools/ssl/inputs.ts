@@ -21,7 +21,7 @@ export interface Scan {
   blocks: Block[]
   /** [start, end) offsets of private key blocks in the text, for removing them */
   privateRanges: [number, number][]
-  /** certificates, CSRs and public keys that read as such, and no other text: nothing here is secret */
+  /** only certificates, CSRs and public keys that read as such, with no text the parsers skip; key comments may be there */
   publicOnly: boolean
 }
 
@@ -74,8 +74,17 @@ function pemBlock(label: string, body: string): Block {
   }
 }
 
+/** Whether a block holds anything its parser passes over, which could be a secret. */
+function skipsText(label: string, source: string): boolean {
+  if (label === 'TRUSTED CERTIFICATE') return true // trust settings after the certificate
+  if (label === 'OPENSSH PUBLIC KEY') return !isSshPublicLine(source.trim().split(/\s+/, 2).join(' ')) // authorized_keys options
+  if (label === 'SSH2 PUBLIC KEY') return /^\s*(?!comment:)[^\s:]+:/im.test(source)
+  return source.includes(':') // PEM headers
+}
+
 /** Parsed rather than trusted by its label: a private key can be filed under the wrong one, and a CSR can carry a password. */
-function isPublic(block: Block): boolean {
+function isPublic(block: Block, source: string): boolean {
+  if (skipsText(block.label, source)) return false
   try {
     if (block.kind === 'certificate') return Boolean(parseCertificate(block.der))
     if (block.kind === 'csr') return !parseCsr(block.der).attributes.some((attribute) => attribute.startsWith('challengePassword'))
@@ -156,7 +165,7 @@ export function scanText(text: string): Scan {
   return {
     blocks: found.map((entry) => entry.block),
     privateRanges: found.filter(({ block }) => (block.kind === 'key' || block.kind === 'error') && block.private).map(({ start, end }) => [start, end]),
-    publicOnly: found.every(({ block }) => isPublic(block)) && !removeRanges(text, found.map(({ start, end }) => [start, end])),
+    publicOnly: found.every(({ block, start, end }) => isPublic(block, text.slice(start, end))) && !removeRanges(text, found.map(({ start, end }) => [start, end])),
   }
 }
 
