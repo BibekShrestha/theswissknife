@@ -4,8 +4,8 @@
  * @vitest-environment jsdom
  */
 import { act } from 'react'
-import { createRoot } from 'react-dom/client'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import CommandPalette from './CommandPalette'
 import { Landing } from './Landing'
 import { tools } from './registry'
@@ -255,6 +255,7 @@ const wrong = (first: (query: string) => string | undefined) =>
 
 let host: HTMLElement
 
+let root: Root
 beforeAll(async () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   Element.prototype.scrollIntoView ??= () => undefined
@@ -262,13 +263,20 @@ beforeAll(async () => {
   await loadSearch()
   host = document.createElement('div')
   document.body.append(host)
-  await act(async () => createRoot(host).render(
+  root = createRoot(host)
+  await act(async () => root.render(
     <>
       <Landing />
       <ToolSidebar path="" open={false} onClose={() => undefined} />
       <CommandPalette path="" onClose={() => undefined} />
     </>,
   ))
+})
+
+// React may still have work queued (the landing's lazy artwork); it must not run after jsdom is gone.
+afterAll(async () => {
+  await act(async () => root.unmount())
+  await new Promise((resolve) => setTimeout(resolve))
 })
 
 const type = (field: string, value: string) => {
