@@ -42,8 +42,9 @@
 
 .csv-source > header strong { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
 .csv-source-hint { color: var(--muted); font-size: 11.5px; margin-left: 4px; }
-.csv-source > header > button { margin-left: auto; }
-.csv-parsing { color: var(--accent); font: 10px var(--font-mono); margin-left: auto; }
+.csv-source > header > button { flex: none; font-size: 12px; }
+@media (max-width: 760px) { .csv-source > header > button { min-height: 40px; } }
+.csv-parsing { color: var(--accent); font: 10px var(--font-mono); }
 
 .csv-textarea {
   background: transparent;
