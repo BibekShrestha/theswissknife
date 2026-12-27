@@ -1,10 +1,11 @@
 /**
- * The generator's number boxes, rendered for real in a DOM.
+ * The generator's number boxes, and what it keeps, rendered for real in a DOM.
  * @vitest-environment jsdom
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearDrafts } from '../../shell/useDraft'
 import Generator from './Generator'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -12,9 +13,10 @@ import Generator from './Generator'
 let host: HTMLDivElement
 let root: Root
 
-const mount = () => act(() => root.render(<Generator showToast={() => undefined} />))
+const mount = () => act(() => root.render(<Generator showToast={() => undefined} dismissToast={() => undefined} />))
 
 beforeEach(() => {
+  clearDrafts()
   localStorage.clear()
   // jsdom has no canvas; the preview is not what these tests are about.
   HTMLCanvasElement.prototype.getContext = (() => new Proxy({}, { get: () => () => undefined, set: () => true })) as never
@@ -120,5 +122,70 @@ describe('the minimum version', () => {
     expect(stored().encode.minVersion).toBe(1)
     act(() => box.blur())
     expect(stored().encode.minVersion).toBe(12)
+  })
+})
+
+describe('the content', () => {
+  const text = () => host.querySelector<HTMLTextAreaElement>('.qr-text')!
+  const tab = (name: string) => act(() => [...host.querySelectorAll<HTMLButtonElement>('.qr-presets button, .qr-mode button')].find((b) => b.textContent!.endsWith(name))!.click())
+  const labelled = (name: string) => [...host.querySelectorAll('.qr-field')].find((f) => f.textContent!.startsWith(name))!.querySelector('input')!
+  const write = (value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(text(), value)
+    text().dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  const reopen = () => {
+    act(() => root.unmount())
+    root = createRoot(host)
+    mount()
+  }
+  const paste = () => {
+    text().setSelectionRange(0, 0)
+    act(() => { text().dispatchEvent(new Event('paste', { bubbles: true, cancelable: true })) })
+    return text().selectionEnd
+  }
+
+  it('lets a paste replace the untouched sample, not text of your own', () => {
+    mount()
+    expect(paste()).toBe(text().value.length)
+    write('https://example.com/menu')
+    expect(paste()).toBe(0)
+    tab('Batch')
+    expect(paste()).toBe(text().value.length)
+  })
+
+  it('survives a visit to another tool, without the Wi-Fi password', () => {
+    mount()
+    write('https://example.com/menu')
+    tab('Wi-Fi')
+    type(labelled('Network name'), 'Home')
+    type(labelled('Password'), 'hunter22')
+    reopen()
+    expect(labelled('Network name').value).toBe('Home')
+    expect(labelled('Password').value).toBe('')
+    tab('Text / URL')
+    expect(text().value).toBe('https://example.com/menu')
+    write('WIFI:T:WPA;S:Home;P:hunter22;;')
+    tab('Batch')
+    write('door\tWIFI:T:WPA;S:Home;P:hunter22;;')
+    reopen()
+    expect(host.innerHTML).not.toContain('hunter22')
+    tab('Single')
+    expect(text().value).toBe('https://theswissknife.com')
+  })
+
+  it('can undo a scanned code loaded over what was typed', () => {
+    const showToast = vi.fn()
+    const dismissToast = vi.fn()
+    const load = { preset: 'text' as const, fields: { text: 'scanned' }, ecc: 'H' as const, exact: true }
+    act(() => root.render(<Generator showToast={showToast} dismissToast={dismissToast} />))
+    write('mine')
+    act(() => root.render(<Generator showToast={showToast} dismissToast={dismissToast} load={load} />))
+    expect(text().value).toBe('scanned')
+    act(() => showToast.mock.calls[0][1].run())
+    expect(text().value).toBe('mine')
+    expect(stored().encode.ecc).toBe('M')
+    dismissToast.mockClear()
+    write('newer')
+    expect(dismissToast).toHaveBeenCalled()
   })
 })

@@ -17,7 +17,7 @@ const tabFromHash = (): Tab => (location.hash === '#scan' ? 'scan' : 'generate')
 export default function QrTool() {
   const [tab, setTabState] = useState<Tab>(tabFromHash)
   const [scanOpened, setScanOpened] = useState(tab === 'scan')
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   // A scanned code handed to the generator; a fresh object each time, so the same code can be loaded twice.
   const [load, setLoad] = useState<Form | null>(null)
 
@@ -53,7 +53,7 @@ export default function QrTool() {
       {/* Both stay mounted once opened, so switching never loses work. */}
       <main id="main-content" className="qr-body">
         <div hidden={tab !== 'generate'}>
-          <Generator showToast={showToast} load={load} />
+          <Generator showToast={showToast} dismissToast={dismissToast} load={load} />
         </div>
         {scanOpened && (
           <div hidden={tab !== 'scan'}>
