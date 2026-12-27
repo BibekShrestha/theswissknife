@@ -106,7 +106,8 @@ missing from any of them, including the README table.
   - *Phones.* Input, answer, options, help, in that order; fields 16px
     (theme.css does this; `--field-fs` for larger), targets at least 40px.
   - *Number fields* keep what is typed and apply limits on blur or Enter.
-  Older tools don't all do this yet; follow it when you touch one.
+  Older tools don't all do this yet; follow it when you touch one, and add a
+  tool with a sample to `src/shell/sample-clear.test.tsx`.
 - **Say only what the tool does.** Taglines, README rows and UI copy must match
   shipped behaviour — don't advertise an engine, mode or guard that isn't
   wired up.
@@ -362,6 +363,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   `patch.ts` writes `diff -u` output with `a/`/`b/` labels, including
   `\ No newline at end of file`; lines split on LF only and keep their CR, so
   `patch -p1` and `git apply` reproduce CRLF files (tested against both).
+  The first paste or file on a side that is empty or still the sample also
+  empties an untouched sample on the other side; with one side empty the tool
+  asks for the other text and offers "Compare with empty" instead of diffing.
 - `tools/time/` — Unix timestamps from seconds to nanoseconds, held as
   `bigint` nanoseconds so precision survives; local, UTC and any IANA zone.
 - `tools/cron/` — five-field cron explainer, no library: `parse.ts` (Vixie
@@ -600,7 +604,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   position because the edit may re-sort or filter out its own.
 - `tools/html-table/` — parses pasted HTML with `DOMParser` (inert: no scripts
   run, nothing touches the live document), expands colspan/rowspan into a
-  grid, exports CSV, TSV, JSON or Markdown.
+  grid, exports CSV, TSV, JSON or Markdown. A pasted table is added at the
+  caret and selected; its toast carries Undo, because the paste sets the value
+  itself and the browser's undo can't reach back past that.
 - `tools/sqlite/` — SQLite viewer on `sql.js` (pinned; its wasm is a `?url`
   asset passed via `locateFile`, loaded inside `sqlite.worker.ts` only, so it
   is runtime-cached, never precached). `runner.ts` copies the regex runner's
