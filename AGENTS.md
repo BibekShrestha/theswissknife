@@ -279,8 +279,10 @@ the precache list built by `scripts/sw-manifest.ts`.
   WebCrypto's JWK export. Encrypted keys (PBES1/PBES2 PKCS#8, `Proc-Type:
   4,ENCRYPTED`, OpenSSH with a KDF) are described, never decrypted; OpenSSH
   keeps its public half in the clear, so those still fingerprint. Private
-  keys never reach the URL, storage or logs; the UI flags a pasted one and
-  can cut it from the textarea. Fixtures in `fixtures/` are throwaway keys
+  keys never reach the URL, storage, logs or the draft (only text that
+  `scanText` calls `publicOnly` is kept: every block parses as public and
+  nothing surrounds them); the UI flags a pasted one and can cut it from the
+  textarea. Fixtures in `fixtures/` are throwaway keys
   from `fixtures/generate.sh` (OpenSSL 3 + ssh-keygen); Vite refuses
   `*.pem?raw` in jsdom, so the UI test reads them with `node:fs`.
 - `tools/regex/` — JavaScript regex match/replace. Every evaluation — matches

@@ -21,6 +21,8 @@ export interface Scan {
   blocks: Block[]
   /** [start, end) offsets of private key blocks in the text, for removing them */
   privateRanges: [number, number][]
+  /** certificates, CSRs and public keys that read as such, and no other text: nothing here is secret */
+  publicOnly: boolean
 }
 
 const CERT_LABELS = new Set(['CERTIFICATE', 'TRUSTED CERTIFICATE', 'X509 CERTIFICATE'])
@@ -69,6 +71,17 @@ function pemBlock(label: string, body: string): Block {
     return { kind: 'ignored', label, reason: `${label} blocks are not inspected` }
   } catch (cause) {
     return { kind: 'error', label, error: message(cause), private: isPrivate }
+  }
+}
+
+/** Parsed rather than trusted by its label: a private key can be filed under the wrong one, and a CSR can carry a password. */
+function isPublic(block: Block): boolean {
+  try {
+    if (block.kind === 'certificate') return Boolean(parseCertificate(block.der))
+    if (block.kind === 'csr') return !parseCsr(block.der).attributes.some((attribute) => attribute.startsWith('challengePassword'))
+    return block.kind === 'key' && !block.private
+  } catch {
+    return false
   }
 }
 
@@ -143,6 +156,7 @@ export function scanText(text: string): Scan {
   return {
     blocks: found.map((entry) => entry.block),
     privateRanges: found.filter(({ block }) => (block.kind === 'key' || block.kind === 'error') && block.private).map(({ start, end }) => [start, end]),
+    publicOnly: found.every(({ block }) => isPublic(block)) && !removeRanges(text, found.map(({ start, end }) => [start, end])),
   }
 }
 

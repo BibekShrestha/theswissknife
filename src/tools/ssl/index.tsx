@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
+import { useDraft } from '../../shell/useDraft'
 import { Toast } from '../../shell/Toast'
 import { useToast } from '../../shell/useToast'
 import { parseCsr, verifyCsr, type CsrInfo } from './csr'
@@ -209,27 +210,50 @@ async function analyse(text: string): Promise<Analysis> {
 }
 
 export default function SslTool() {
-  const [pem, setPem] = useState('')
-  const [host, setHost] = useState('')
+  // Only text that cannot hold a private key outlives the visit.
+  const [kept, setKept] = useDraft('ssl.input', '')
+  const [pem, setPem] = useState(kept)
+  useEffect(() => setKept(scanText(pem).publicOnly ? pem : ''), [pem, setKept])
+  const [host, setHost] = useDraft('ssl.host', '')
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
+  const runs = useRef(0)
 
   const inspect = async (text: string) => {
+    const run = ++runs.current
     setBusy(true)
     setError('')
-    try {
-      setAnalysis(await analyse(text))
-    } catch (cause) {
-      setAnalysis(null)
-      setError(errorText(cause, 'Could not inspect this input'))
-    } finally {
-      setBusy(false)
-    }
+    const next = await analyse(text).then(
+      (value) => ({ analysis: value, error: '' }),
+      (cause) => ({ analysis: null, error: errorText(cause, 'Could not inspect this input') }),
+    )
+    if (run !== runs.current) return // cleared or undone meanwhile
+    setAnalysis(next.analysis)
+    setError(next.error)
+    setBusy(false)
+  }
+
+  const screen = { pem, host, analysis, error }
+  const latestScreen = useRef(screen) // files are read while the fields can still change
+  latestScreen.current = screen
+  const show = (next: typeof screen) => {
+    runs.current += 1
+    setBusy(false)
+    setPem(next.pem)
+    setHost(next.host)
+    setAnalysis(next.analysis)
+    setError(next.error)
+  }
+  const replaceScreen = (message: string, next: typeof screen) => {
+    const before = latestScreen.current
+    show(next)
+    if (before.pem || before.host !== next.host) showToast(message, { label: 'Undo', run: () => show(before) })
+    else dismissToast()
   }
 
   const openFiles = async (files: File[]) => {
@@ -239,7 +263,7 @@ export default function SslTool() {
       for (const file of files) texts.push(fileToText(new Uint8Array(await file.arrayBuffer())))
       // the textarea always shows what is being inspected, DER files included
       const text = texts.join('\n')
-      setPem(text)
+      replaceScreen(files.length === 1 ? `Opened ${files[0].name}` : `Opened ${files.length} files`, { ...latestScreen.current, pem: text })
       await inspect(text)
     } catch (cause) {
       setAnalysis(null)
@@ -330,9 +354,6 @@ export default function SslTool() {
           event.target.value = ''
           void openFiles(files)
         }} />
-        <button onClick={() => { setPem(''); setHost(''); setAnalysis(null); setError('') }} disabled={!pem && !analysis} title="Clear" aria-label="Clear the input">
-          <span className="material-symbols-outlined" aria-hidden>delete</span>
-        </button>
       </ToolHeader>
 
       <main id="main-content" className="ssl-main">
@@ -346,9 +367,11 @@ export default function SslTool() {
 
         <section className="ssl-input-grid">
           <article className="ssl-card ssl-source">
-            <header><span className="ssl-step">01</span><strong>Certificates, CSRs or keys</strong><span>PEM · DER · OpenSSH</span></header>
+            <header><span className="ssl-step">01</span><strong>Certificates, CSRs or keys</strong><span>PEM · DER · OpenSSH</span>
+              <button onClick={() => replaceScreen('Input cleared', { pem: '', host: '', analysis: null, error: '' })} disabled={!pem && !analysis} title="Clear" aria-label="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
+            </header>
             <div className={`ssl-drop ${dragging ? 'dragging' : ''}`} onDragOver={(event) => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={drop}>
-              <textarea value={pem} onChange={(event) => setPem(event.target.value)} spellCheck={false} autoComplete="off" placeholder={'-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----\n\nPaste a chain (leaf first), a CSR, a key, or an ssh-ed25519 / ssh-rsa line. Mix them to check that a key matches its certificate.'} aria-label="Certificates, CSRs or keys" />
+              <textarea value={pem} onChange={(event) => { dismissToast(); setPem(event.target.value) }} spellCheck={false} autoComplete="off" placeholder={'-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----\n\nPaste a chain (leaf first), a CSR, a key, or an ssh-ed25519 / ssh-rsa line. Mix them to check that a key matches its certificate.'} aria-label="Certificates, CSRs or keys" />
               {!pem && <button className="ssl-drop-hint" onClick={() => fileRef.current?.click()}><span className="material-symbols-outlined" aria-hidden>upload_file</span><strong>Drop files</strong><span>certificates, CSRs, keys — PEM, DER or OpenSSH</span></button>}
             </div>
           </article>
@@ -357,7 +380,7 @@ export default function SslTool() {
             <header><span className="ssl-step">02</span><strong>Verification target</strong><span>optional</span></header>
             <div className="ssl-options-body">
               <label htmlFor="ssl-host">Hostname</label>
-              <div className="ssl-host-row"><span className="material-symbols-outlined" aria-hidden>language</span><input id="ssl-host" value={host} onChange={(event) => setHost(event.target.value)} placeholder="www.example.com" autoCapitalize="none" spellCheck={false} /></div>
+              <div className="ssl-host-row"><span className="material-symbols-outlined" aria-hidden>language</span><input id="ssl-host" value={host} onChange={(event) => { dismissToast(); setHost(event.target.value) }} placeholder="www.example.com" autoCapitalize="none" spellCheck={false} /></div>
               <p>Compared against the certificate’s and any CSR’s Subject Alternative Names. No connection is made.</p>
               <button className="ssl-primary" onClick={() => void inspect(pem)} disabled={!pem.trim() || busy}>{busy ? 'Inspecting…' : 'Inspect'}</button>
               <div className="ssl-command">

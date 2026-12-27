@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { clearDrafts } from '../../shell/useDraft'
 import SslTool from './index'
 import { KU, makeCert, makeKey, pem, standardChain } from './testcerts'
 
@@ -18,6 +19,8 @@ let host: HTMLDivElement | null = null
 let std: Awaited<ReturnType<typeof standardChain>>
 
 beforeAll(async () => { std = await standardChain() }, 30_000)
+
+beforeEach(clearDrafts)
 
 afterEach(() => {
   act(() => root?.unmount())
@@ -135,5 +138,63 @@ describe('SSL keys and CSRs', () => {
     expect(el.querySelector('.ssl-item')!.textContent).toContain('SHA256:')
     // a truncated private key is still flagged as pasted
     expect(el.querySelector('.ssl-private')).not.toBeNull()
+  })
+})
+
+describe('SSL input: Undo and leaving the tool', () => {
+  const box = (el: HTMLElement) => el.querySelector<HTMLTextAreaElement>('[aria-label="Certificates, CSRs or keys"]')!
+  const press = (el: HTMLElement, name: string) => act(async () => [...el.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name)!.click())
+  async function setHostname(el: HTMLElement, value: string) {
+    const input = el.querySelector<HTMLInputElement>('#ssl-host')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  async function revisit() {
+    act(() => root?.unmount())
+    host?.remove()
+    return mount()
+  }
+
+  it('brings back the input, hostname and result that Clear removed', async () => {
+    const el = await mount()
+    await inspect(el, fx('test-rsa.cert.pem'))
+    await setHostname(el, 'test.example')
+    const verdict = el.querySelector('.ssl-verdict')!.textContent
+    await press(el, 'Clear')
+    expect(box(el).value).toBe('')
+    expect(el.querySelector('.ssl-verdict')).toBeNull()
+    await press(el, 'Undo')
+    expect(box(el).value).toBe(fx('test-rsa.cert.pem'))
+    expect(el.querySelector<HTMLInputElement>('#ssl-host')!.value).toBe('test.example')
+    expect(el.querySelector('.ssl-verdict')!.textContent).toBe(verdict)
+
+    await press(el, 'Clear')
+    await setHostname(el, 'other.example')
+    expect(el.querySelector('.shell-toast')!.textContent).toBe('')
+  })
+
+  it('keeps certificates, CSRs and public keys', async () => {
+    const text = fx('test-rsa.cert.pem') + fx('test-rsa.csr.pem') + fx('test-ssh-rsa.pub')
+    await inspect(await mount(), text)
+    expect(box(await revisit()).value).toBe(text)
+  })
+
+  const cert = () => fx('test-rsa.cert.pem')
+  it.each([
+    ['a private key', () => fx('test-rsa.pkcs8.pem')],
+    ['a certificate with its key', () => cert() + fx('test-rsa.pkcs8.pem')],
+    ['an encrypted key', () => cert() + fx('test-rsa.encrypted-pbkdf2.pem')],
+    ['an OpenSSH key', () => cert() + fx('test-ssh-ed25519.key')],
+    ['a truncated key', () => cert() + fx('test-rsa.pkcs8.pem').slice(0, 300)],
+    ['a key without its BEGIN line', () => cert() + fx('test-rsa.pkcs8.pem').split('\n').slice(1).join('\n')],
+    ['a key under a certificate label', () => fx('test-rsa.pkcs8.pem').replaceAll('PRIVATE KEY', 'CERTIFICATE')],
+    ['a key in a format the tool does not read', () => cert() + '-----BEGIN PGP PRIVATE KEY BLOCK-----\nAAAA\n-----END PGP PRIVATE KEY BLOCK-----'],
+  ])('does not keep %s, nor what was there before', async (_, text) => {
+    const el = await mount()
+    await inspect(el, cert())
+    await inspect(el, text())
+    expect(box(await revisit()).value).toBe('')
   })
 })
