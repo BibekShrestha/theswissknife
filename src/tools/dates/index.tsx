@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
+import { useDraft } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import { Durations } from './Durations'
 import { Converter } from './Converter'
@@ -12,9 +13,9 @@ type Tab = 'convert' | 'durations'
 
 export default function DatesTool() {
   const [initial, setInitial] = useState<HashState>(() => readHash(window.location.hash))
-  const [tab, setTab] = useState<Tab>(() => (initial.tab ?? 'convert'))
+  const [tab, setTab] = useDraft<Tab>('dates.tab', 'convert', initial.tab ?? undefined)
   const [generation, setGeneration] = useState(0)
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
 
   // A pasted link (hash change from outside) reloads that tab's state.
@@ -22,13 +23,14 @@ export default function DatesTool() {
     const onHash = () => {
       const next = readHash(window.location.hash)
       if (!next.tab) return
+      dismissToast()
       setInitial(next)
       setTab(next.tab)
       setGeneration((g) => g + 1)
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
-  }, [])
+  }, [setTab, dismissToast])
 
   const converterInitial = initial.tab === 'convert' ? initial.converter : {}
   const durationsInitial = initial.tab === 'durations' ? initial.durations : {}
@@ -53,7 +55,7 @@ export default function DatesTool() {
           <Converter key={`c${generation}`} initial={converterInitial} active={tab === 'convert'} copy={copy} />
         </div>
         <div hidden={tab !== 'durations'} role="tabpanel" aria-label="Durations">
-          <Durations key={`d${generation}`} initial={durationsInitial} active={tab === 'durations'} copy={copy} />
+          <Durations key={`d${generation}`} initial={durationsInitial} active={tab === 'durations'} copy={copy} showToast={showToast} dismissToast={dismissToast} />
         </div>
       </main>
       <Toast message={toast} />
