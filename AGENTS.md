@@ -699,7 +699,8 @@ the precache list built by `scripts/sw-manifest.ts`.
   `special.ts` is a hand transcription of the IANA special-purpose (and
   multicast / IPv6 address-space) registries — sources in its header; it
   also decodes 6to4, Teredo, NAT64 and mapped IPv4 and the multicast scope.
-  Fragment: `#t=<tab>&…` with only the open tab's fields (`share.ts`).
+  Fragment: `#t=<tab>&…` with only the open tab's fields (`share.ts`), read
+  over the draft so the other tabs keep theirs.
 - `tools/json-types/` — JSON to types, hand-written (no quicktype).
   `parse.ts` splits the input into top-level documents (one JSON value,
   JSON Lines, or pretty-printed documents back to back) and reads each with
