@@ -136,6 +136,16 @@ describe('DecodeView sample and Clear', () => {
     expect(el.querySelector('.sig-badge')!.textContent).toContain('signature verified')
   })
 
+  it('asks for the sample secret when Sample meets another one', async () => {
+    const el = await decode()
+    await type(byLabel(el, 'HMAC secret'), 'mine')
+    await settle()
+    expect(el.querySelector('.sig-badge')!.textContent).toBe('enter the secret to verify')
+    await type(byLabel(el, 'HMAC secret'), SECRET)
+    await settle()
+    expect(el.querySelector('.sig-badge')!.textContent).toContain('signature verified')
+  })
+
   it('clears the decoded parts with the token, and Undo restores them with the alg', async () => {
     let undo = () => {}
     const el = await render(<DecodeView onCopy={() => {}} showToast={(_, action) => { undo = action!.run }} dismissToast={() => {}} />)

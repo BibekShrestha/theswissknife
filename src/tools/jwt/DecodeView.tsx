@@ -200,13 +200,13 @@ export default function DecodeView({
     [parsed, now],
   )
 
-  // The sample's secret says nothing about a token of the visitor's own.
-  const sampleSecretMisses = verify.state === 'invalid' && isHmac(alg) && secret === SAMPLE_SECRET && token !== SAMPLE_TOKEN
+  // The sample's secret says nothing about a token of the visitor's own, nor theirs about the sample.
+  const secretNotForToken = verify.state === 'invalid' && isHmac(alg) && (secret === SAMPLE_SECRET) !== (token === SAMPLE_TOKEN)
 
   const verifyBadge =
     verify.state === 'valid' ? (
       <span className="sig-badge ok"><span className="material-symbols-outlined" aria-hidden>check_circle</span> signature verified</span>
-    ) : verify.state === 'invalid' && !sampleSecretMisses ? (
+    ) : verify.state === 'invalid' && !secretNotForToken ? (
       <span className="sig-badge err"><span className="material-symbols-outlined" aria-hidden>cancel</span> invalid signature</span>
     ) : verify.state === 'error' ? (
       <span className="sig-badge warn" title={verify.message}>
