@@ -159,7 +159,7 @@ export function useSession() {
           back = saved
         }
       }
-      const own = isOwnWork(before)
+      const own = isOwnWork(before) && !addsNothing(before, back)
       if (own) rest.unshift(before)
       updateSetAside({ out: back, add: own ? before : undefined })
       memory.untouched = null

@@ -193,7 +193,8 @@ export type SaveResult = 'saved' | 'without-input' | 'failed'
 /**
  * A session too big for storage is saved without its input: leaving the
  * previous one there would bring it back on reload as if it were current.
- * Sessions set aside give way first, all but the latest.
+ * Sessions set aside give way first, the latest last of all: useSession still
+ * has them in memory, while this may be the only copy of what is on screen.
  */
 export function saveState(state: SavedState): SaveResult {
   const json = JSON.stringify(state)
@@ -204,9 +205,11 @@ export function saveState(state: SavedState): SaveResult {
     // too large, or storage full or unavailable
   }
   const aside = loadSetAside()
-  if (aside.length > 1) {
+  for (const left of [1, 0]) {
+    if (aside.length <= left) continue
     try {
-      localStorage.setItem(SET_ASIDE_KEY, JSON.stringify(aside.slice(-1)))
+      if (left) localStorage.setItem(SET_ASIDE_KEY, JSON.stringify(aside.slice(-left)))
+      else localStorage.removeItem(SET_ASIDE_KEY)
       localStorage.setItem(STORAGE_KEY, json)
       return 'saved'
     } catch {

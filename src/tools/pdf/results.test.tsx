@@ -316,6 +316,17 @@ describe.each(cases)('$name offers a result only for what made it', ({ tool, res
   })
 })
 
+it('Split shows a failed job even while “Pages per file” has its own message', async () => {
+  await mount(SplitPdf)
+  await pick(report())
+  await click('button[aria-label="Split between page 1 and 2"]')
+  await run()
+  await type('.pdf-page-bar-every input', '0')
+  await optionButton('Split evenly')
+  await fail('That file is broken.')
+  expect(errors()).toEqual([expect.stringContaining('Enter a whole number of pages'), 'That file is broken.'])
+})
+
 describe('Merge', () => {
   beforeEach(async () => {
     await mount(MergePdf)

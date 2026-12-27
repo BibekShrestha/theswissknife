@@ -82,7 +82,8 @@ export interface Replaced {
 /**
  * The Undo button: brings back a plot that was replaced whole, right after
  * the replacement or once nothing is left of what followed it; otherwise
- * takes back one step of drawing. `unit` is set only with a plot brought back.
+ * takes back one step of drawing. `unit` is set only with a plot brought back
+ * that has lengths in it: without any, the unit in use now stays.
  */
 export function undoStep(plot: Plot, replaced: Replaced[]): { plot: Plot; replaced: Replaced[]; unit?: LengthUnit } {
   let rest = replaced
@@ -90,7 +91,10 @@ export function undoStep(plot: Plot, replaced: Replaced[]): { plot: Plot; replac
     const { before, unit, after } = rest[rest.length - 1]
     if (plot !== after && plot.points.length) break
     rest = rest.slice(0, -1)
-    if (before.points.length || plot.points.length) return { plot: before, replaced: rest, unit }
+    if (before.points.length || plot.points.length) {
+      const measured = before.sides.some((s) => s.trim()) || before.diagonals.some((d) => d.length.trim())
+      return { plot: before, replaced: rest, unit: measured ? unit : undefined }
+    }
   }
   return { plot: undo(plot), replaced: rest }
 }

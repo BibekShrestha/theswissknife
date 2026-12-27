@@ -132,6 +132,7 @@ export function SplitPdf() {
                   <button type="button" onClick={() => setCuts(new Set())} disabled={cuts.size === 0}>Clear</button>
                 </div>
               </div>
+              <ErrorText message={everyError} />
               <p className="pdf-form-hint">
                 Click the scissors between two pages to start a new file there. Each file keeps the document properties and the bookmarks, links, form fields and page labels of its own pages; links and bookmarks that lead to pages in another file are removed.
               </p>
@@ -183,7 +184,7 @@ export function SplitPdf() {
         </>
       )}
 
-      <ErrorText message={everyError || error} />
+      <ErrorText message={error} />
 
       {result && (
         result.zip

@@ -296,6 +296,33 @@ describe('jq-1: replacing your own session can be undone', () => {
     expect(setAside().map((s) => s.input)).toEqual([file('c')])
   })
 
+  it('saves the current session rather than the one it replaced when both do not fit', async () => {
+    const file = (name: string) => JSON.stringify(name.repeat(3000))
+    quota = 5000
+    await load('')
+    await openFile(file('a'))
+    await autosave()
+    await clear()
+    await autosave()
+    await load()
+    await type(inputEl(), file('b'))
+    await autosave()
+    expect(host.textContent).not.toContain('too large to save')
+    expect(restoreButton()).toBeDefined() // from memory, while the page is open
+    await load()
+    expect(inputEl().value).toBe(file('b'))
+  })
+
+  it('does not offer the cleared session once its input is back', async () => {
+    await load('')
+    await clear()
+    await autosave()
+    await load()
+    await expectMineBack()
+    expect(restoreButton()).toBeUndefined()
+    expect(setAside()).toEqual([])
+  })
+
   it('offers nothing when only a sample or an example was replaced', async () => {
     localStorage.removeItem(KEY)
     await load('')

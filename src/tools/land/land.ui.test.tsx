@@ -136,6 +136,15 @@ describe('undo in the plot sketch', () => {
     expect(button('metres')!.getAttribute('aria-pressed')).toBe('true')
   })
 
+  it('leaves the unit alone when the plot brought back has no lengths', () => {
+    measured.forEach((_, i) => type(side(i)!, ''))
+    type(start(), '3')
+    press('metres')
+    press('Undo')
+    expect(sides()).toEqual(['', '', '', ''])
+    expect(button('metres')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
   it('brings it back after an outline from Google Earth in another unit', async () => {
     const before = compounds()
     press('From Google Earth')
