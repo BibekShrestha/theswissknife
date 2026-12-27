@@ -37,10 +37,10 @@ function quotedField(chunk: string, field: string): string | undefined {
   return match ? match[1].replace(/\\(.)/g, '$1') : undefined
 }
 
-/** `slug: 'tagline'` pairs from src/shell/tool-copy.ts (slugs bare or quoted). */
+/** `slug: 'tagline'` pairs from src/shell/tool-copy.ts (slugs bare or quoted); the keywords after them are search-only. */
 export function parseTaglines(source: string): Record<string, string> {
   const out: Record<string, string> = {}
-  for (const match of source.matchAll(/^\s*'?([a-z0-9-]+)'?:\s*'((?:[^'\\]|\\.)*)',?\s*$/gm)) {
+  for (const match of source.split('export const keywords')[0].matchAll(/^\s*'?([a-z0-9-]+)'?:\s*'((?:[^'\\]|\\.)*)',?\s*$/gm)) {
     out[match[1]] = match[2].replace(/\\(.)/g, '$1')
   }
   return out

@@ -140,7 +140,7 @@ function pwa(): Plugin {
         base,
         extraCore,
         fingerprint,
-        // The palette, taglines and pwa module: small shell chunks that only
+        // The palette, search, tool copy and pwa module: small shell chunks that only
         // load lazily. Tools live in src/tools/ and never match.
         (entry) => /[\\/]src[\\/]shell[\\/]/.test(entry.facadeModuleId ?? ''),
       )

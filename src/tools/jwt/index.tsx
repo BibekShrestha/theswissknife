@@ -19,18 +19,16 @@ export default function JwtTool() {
     <div className="jwt-app">
       <ToolHeader
         brand={<><span className="tool-mark-accent">JWT</span> {mode === 'decode' ? 'decoder' : 'generator'}</>}
+        localLabel="tokens & keys stay local"
         beforeSwitcher={
-          <>
-            <div className="jwt-tabs" role="tablist" aria-label="Mode">
-              <button role="tab" aria-selected={mode === 'decode'} className={mode === 'decode' ? 'on' : ''} onClick={() => setMode('decode')}>
-                Decode
-              </button>
-              <button role="tab" aria-selected={mode === 'generate'} className={mode === 'generate' ? 'on' : ''} onClick={() => setMode('generate')}>
-                Generate
-              </button>
-            </div>
-            <span className="jwt-privacy"><span className="material-symbols-outlined" aria-hidden>lock</span> runs locally — tokens & keys never leave your browser</span>
-          </>
+          <div className="jwt-tabs" role="tablist" aria-label="Mode">
+            <button role="tab" aria-selected={mode === 'decode'} className={mode === 'decode' ? 'on' : ''} onClick={() => setMode('decode')}>
+              Decode
+            </button>
+            <button role="tab" aria-selected={mode === 'generate'} className={mode === 'generate' ? 'on' : ''} onClick={() => setMode('generate')}>
+              Generate
+            </button>
+          </div>
         }
       >
         {mode === 'decode' && (

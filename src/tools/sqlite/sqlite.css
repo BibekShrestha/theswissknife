@@ -8,7 +8,7 @@
 }
 
 .sqlite-app .material-symbols-outlined { font-size: 18px; }
-.sqlite-app button { align-items: center; display: inline-flex; gap: 4px; }
+.sqlite-notice button, .sqlite-start button, .sqlite-body button, .sqlite-import button { align-items: center; display: inline-flex; gap: 4px; }
 
 .sqlite-meta { color: var(--muted); font: 11.5px var(--font-mono); }
 .sqlite-primary {

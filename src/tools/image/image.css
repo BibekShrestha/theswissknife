@@ -35,7 +35,6 @@
 /* ---- tab switcher in the toolbar ---- */
 .image-tabs {
   display: flex;
-  flex-wrap: wrap;
   gap: 4px;
 }
 
@@ -872,10 +871,6 @@
     flex-wrap: wrap;
   }
 
-  .image-tabs {
-    display: none;
-  }
-
   .image-landing h2 {
     font-size: 21px;
   }
@@ -1040,4 +1035,28 @@
 
 .image-compare-frame.cropped {
   overflow: hidden;
+}
+
+/* The toolbar is one row: beside the tabs, the button is its icon. */
+@media (max-width: 1400px) {
+  .image-btn-label {
+    display: none;
+  }
+}
+
+/* All five fit a phone's width, or beside the sidebar at its narrowest. */
+@media (max-width: 620px), (min-width: 961px) and (max-width: 1050px) {
+  .image-tabs {
+    gap: 0;
+  }
+
+  .image-tab {
+    padding-inline: 5px;
+  }
+}
+
+@media (min-width: 961px) and (max-width: 1050px) {
+  .image-mark {
+    display: none;
+  }
 }
