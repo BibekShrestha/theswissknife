@@ -226,6 +226,39 @@ describe('time', () => {
     await open(load)
     expect(field(stamp).value).toBe('1577836800')
   })
+
+  const pickUnit = (unit: string) => act(async () => {
+    const select = host.querySelector<HTMLSelectElement>('[aria-label="Timestamp unit"]')!
+    select.value = unit
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+
+  it('still counts the clock value as a sample after the unit is chosen', async () => {
+    await open(load)
+    await pickUnit('ms')
+    await click('Use now')
+    expect(toast()).toBe('')
+    await pickUnit('ms')
+    await paste(stamp, '1700000000000')
+    expect(field(stamp).value).toBe('1700000000000')
+    expect(field(iso).value).toBe('2023-11-14T22:13:20.000Z')
+    await pickUnit('us')
+    await paste(stamp, '0')
+    expect(field(stamp).value).toBe('17000000000000')
+  })
+
+  it.each([['ms', '1800000000000'], ['s', '1800000000'], ['us', '1800000000000000'], ['ns', '1800000000000000000']])('reads the clock again on coming back, in %s', async (unit, now) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_700_000_000_000 })
+    await open(load)
+    await click('Use now')
+    await pickUnit(unit)
+    await leave()
+    vi.setSystemTime(1_800_000_000_000)
+    await open(load)
+    expect(field('select').value).toBe(unit)
+    expect(field(stamp).value).toBe(now)
+    expect(field(iso).value).toBe('2027-01-15T08:00:00.000Z')
+  })
 })
 
 describe('uuid', () => {

@@ -367,8 +367,8 @@ the precache list built by `scripts/sw-manifest.ts`.
   `patch -p1` and `git apply` reproduce CRLF files (tested against both).
 - `tools/time/` — Unix timestamps from seconds to nanoseconds, held as
   `bigint` nanoseconds so precision survives; local, UTC and any IANA zone.
-  Fields set from the clock count as a sample: nothing is kept until the
-  visitor enters something, so an untouched tool reopens on the current time.
+  Fields set from the clock count as a sample, whatever unit is chosen: until
+  the visitor enters a time, the tool reopens on the current one in that unit.
 - `tools/cron/` — five-field cron explainer, no library: `parse.ts` (Vixie
   semantics — day-of-month/day-of-week OR only when neither field starts
   with `*`), `describe.ts` (English), `next.ts` (wall-clock search in an IANA

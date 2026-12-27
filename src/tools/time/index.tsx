@@ -35,22 +35,23 @@ interface Fields {
   clock: boolean
 }
 
-function clockFields(unit: 'auto' | 'ms'): Fields {
+function clockFields(unit: TimeUnit): Fields {
   const ms = Date.now()
-  const timestamp = String(unit === 'ms' ? ms : Math.floor(ms / 1000))
+  const seconds = String(Math.floor(ms / 1000))
+  const timestamp = { auto: seconds, s: seconds, ms: String(ms), us: `${ms}000`, ns: `${ms}000000` }[unit]
   return { unit, timestamp, iso: new Date(ms).toISOString(), localValue: localInputValue(ms), instant: parseTimestamp(timestamp, unit).value!, error: null, clock: true }
 }
 
 export default function TimeTool() {
-  // The draft is empty until something is entered, so coming back to an
-  // untouched tool shows the current time, not that of the last visit.
-  const [opened] = useState(() => clockFields('auto'))
-  const [entered, setEntered] = useDraft<Fields | null>('time.fields', null)
-  const fields = entered ?? opened
+  // Fields set from the clock are read from it again on coming back, in the
+  // unit they were left in; only an entered time returns as it was.
+  const [kept, setKept] = useDraft<Fields | null>('time.fields', null)
+  const [fields, setFields] = useState(() => (kept && !kept.clock ? kept : clockFields(kept?.unit ?? 'auto')))
+  useEffect(() => setKept(fields), [fields, setKept])
   const { unit, timestamp, iso, localValue, instant, error } = fields
   const edit = (change: Partial<Fields>) => {
     dismissToast()
-    setEntered({ ...fields, ...change, clock: false })
+    setFields({ ...fields, clock: false, ...change })
   }
   const [zone, setZone] = useDraft('time.zone', localZone)
   const [now, setNow] = useState(() => Date.now())
@@ -80,9 +81,10 @@ export default function TimeTool() {
     return change
   }
 
+  /** Choosing a unit enters no time, so the clock's value stays the clock's. */
   const onTimestamp = (raw: string, nextUnit = unit) => {
     const parsed = parseTimestamp(raw, nextUnit)
-    edit({ timestamp: raw, unit: nextUnit, ...(parsed.error ? { error: parsed.error } : synced(parsed.value!, 'timestamp')) })
+    edit({ timestamp: raw, unit: nextUnit, clock: fields.clock && raw === timestamp, ...(parsed.error ? { error: parsed.error } : synced(parsed.value!, 'timestamp')) })
   }
 
   const onIso = (raw: string) => {
@@ -96,8 +98,8 @@ export default function TimeTool() {
   }
 
   const useNow = () => {
-    setEntered(clockFields('ms'))
-    if (!fields.clock) showToast('Set to the current time', { label: 'Undo', run: () => setEntered(fields) })
+    setFields(clockFields('ms'))
+    if (!fields.clock) showToast('Set to the current time', { label: 'Undo', run: () => setFields(fields) })
     else dismissToast()
   }
 
