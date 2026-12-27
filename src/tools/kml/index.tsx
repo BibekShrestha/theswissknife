@@ -231,9 +231,7 @@ export default function KmlTool() {
       <ToolHeader
         brand={<><span className="material-symbols-outlined" aria-hidden>map</span> KML ⇄ DXF</>}
         localLabel="local conversion"
-      >
-        <button onClick={loadSample} aria-label="Load the sample KML" title="Load the sample KML"><span className="material-symbols-outlined" aria-hidden>auto_fix_high</span></button>
-      </ToolHeader>
+      />
 
       <main id="main-content" className="kml-main">
         <section className="kml-settings" aria-label="Conversion settings">
