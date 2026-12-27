@@ -66,3 +66,18 @@ export function renderScale(w: number, h: number, preferred = 2): number {
   if (!(w > 0 && h > 0)) return preferred
   return Math.min(preferred, MAX_CANVAS_SIDE / w, MAX_CANVAS_SIDE / h, Math.sqrt(MAX_CANVAS_AREA / (w * h)))
 }
+
+/** The largest scale Preview shows a page at when it fits: 1.5 CSS px per point. */
+export const PREVIEW_MAX_SCALE = 1.5
+
+/**
+ * The CSS size of a page in Preview, from its size in points and the room for
+ * it: the whole page, or when zoomed twice that. A long narrow page (a
+ * receipt, a saved web page) zooms to the width of the box if that is more.
+ */
+export function previewSize(page: { width: number; height: number }, box: { width: number; height: number }, zoomed: boolean) {
+  const toWidth = Math.min(PREVIEW_MAX_SCALE, box.width / page.width)
+  const fit = Math.min(toWidth, box.height / page.height)
+  const scale = zoomed ? Math.max(fit * 2, toWidth) : fit
+  return { scale, width: page.width * scale, height: page.height * scale }
+}

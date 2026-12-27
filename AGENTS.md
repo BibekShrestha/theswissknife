@@ -398,7 +398,14 @@ the precache list built by `scripts/sw-manifest.ts`.
   (`components/Sortable.tsx` on @dnd-kit: mouse, press-and-hold touch,
   keyboard, announced moves). The screens turn the picks into the same page
   specs the jobs always took, and a result is shown only for the file and
-  picks it was made from.
+  picks it was made from. Compress, Page Numbers, Watermark, Protect, Unlock,
+  Remove Metadata, PDF to Text and PDF to Image get that rule from
+  `components/useJobResult.ts`: pass it the `File` object (or its opened
+  document) and every option, and it reports the result, error and running
+  state only while those are unchanged, also for a job that
+  finishes late. Preview (`PdfPreviewModal.tsx`, sizes from `previewSize` in
+  `ops/read.ts`) shows the whole page, with a zoom to twice that; the canvas
+  follows the screen's density within `renderScale`'s limits.
   Everything loads through `lib/load.ts` → `lib/parse.ts`, pdf-lib's parser
   with a fix: pdf-lib ignores the xref and lets any object stream override
   earlier objects, and Preview-saved files carry a stale one — so object

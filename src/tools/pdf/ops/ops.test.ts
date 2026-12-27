@@ -8,7 +8,7 @@ import { mergePdfs, removePages, reorderPages, rotatePdf, splitPdf } from './org
 import { addPageNumbers, addWatermark, compressPdf, toRoman, type Corner } from './edit'
 import { protectPdf, unlockPdf } from './security'
 import { imageKind, imagesToPdf, jpegOrientation, orientationMatrix } from './images'
-import { extractText, joinTextItems, renderScale } from './read'
+import { extractText, joinTextItems, previewSize, renderScale } from './read'
 
 const named = (name: string, bytes: Uint8Array) => ({ name, bytes })
 const emptyPdf = async () => (await PDFDocument.create()).save({ addDefaultPage: false })
@@ -485,6 +485,32 @@ describe('PDF to Image render scale', () => {
       expect(h * s).toBeLessThanOrEqual(8192)
       expect(w * s * h * s).toBeLessThanOrEqual(16_000_000)
     }
+  })
+})
+
+describe('Preview page size', () => {
+  const desktop = { width: 950, height: 695 }
+  const phone = { width: 330, height: 640 }
+  const pages = { a4: { width: 595, height: 842 }, photo: { width: 3000, height: 2000 }, receipt: { width: 200, height: 5000 }, card: { width: 240, height: 150 } }
+
+  it('fits the whole page in the box, at most 1.5 times its size', () => {
+    for (const box of [desktop, phone]) {
+      for (const [name, page] of Object.entries(pages)) {
+        const { width, height, scale } = previewSize(page, box, false)
+        expect(width, name).toBeLessThanOrEqual(box.width + 1e-6)
+        expect(height, name).toBeLessThanOrEqual(box.height + 1e-6)
+        expect(scale, name).toBeLessThanOrEqual(1.5)
+        expect(width / height, name).toBeCloseTo(page.width / page.height)
+      }
+    }
+    expect(previewSize(pages.a4, phone, false).width).toBeCloseTo(330)
+    expect(previewSize(pages.card, desktop, false)).toMatchObject({ width: 360, height: 225 })
+  })
+
+  it('zooms to twice that, and a long narrow page to a readable width', () => {
+    expect(previewSize(pages.a4, phone, true).width).toBeCloseTo(660)
+    expect(previewSize(pages.receipt, desktop, false).width).toBeLessThan(30)
+    expect(previewSize(pages.receipt, desktop, true).width).toBe(300)
   })
 })
 

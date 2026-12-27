@@ -1,33 +1,23 @@
 import { useState } from 'react'
 import { FileDropzone, FileList } from '../components/FileDropzone'
 import { ErrorText } from '../components/ErrorText'
-import { describeError } from '../lib/errors'
+import { useJobResult } from '../components/useJobResult'
 import { getPdfJs } from '../lib/pdfjs'
 import { extractText } from '../ops/read'
 import { SubtoolHeader } from '../components/SubtoolHeader'
 
 export function PdfToText() {
   const [files, setFiles] = useState<File[]>([])
-  const [processing, setProcessing] = useState(false)
-  const [text, setText] = useState<string | null>(null)
-  const [error, setError] = useState('')
+  const { run, running: processing, result: text, error } = useJobResult<string>([files[0]])
   const [copied, setCopied] = useState(false)
 
   async function handleExtract() {
     if (files.length === 0) return
-    setProcessing(true)
-    setError('')
-    setText(null)
     setCopied(false)
-
-    try {
+    await run(async () => {
       const pages = await extractText(await getPdfJs(), new Uint8Array(await files[0].arrayBuffer()))
-      setText(pages.join('\n\n').trim())
-    } catch (e) {
-      setError(describeError(e))
-    } finally {
-      setProcessing(false)
-    }
+      return pages.join('\n\n').trim()
+    })
   }
 
   async function copyText() {

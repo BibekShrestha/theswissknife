@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { FileDropzone, FileList } from '../components/FileDropzone'
 import { ProcessedPdfActions } from '../components/ProcessedPdfActions'
 import { ErrorText } from '../components/ErrorText'
-import { describeError } from '../lib/errors'
+import { useJobResult } from '../components/useJobResult'
+import { PdfInputError } from '../lib/errors'
 import { readBytes } from '../lib/files'
 import { runPdfJob } from '../runner'
 import type { Corner as Position, NumberStyle } from '../ops/edit'
@@ -16,9 +17,7 @@ export function PageNumbers() {
   const [style, setStyle] = useState<NumberStyle>('numeric')
   const [prefix, setPrefix] = useState('Page ')
   const [startFrom, setStartFrom] = useState('1')
-  const [processing, setProcessing] = useState(false)
-  const [result, setResult] = useState<Uint8Array | null>(null)
-  const [error, setError] = useState('')
+  const { run, running: processing, result, error } = useJobResult<Uint8Array>([files[0], position, style, prefix, startFrom])
 
   const positions: Option<Position>[] = [
     { value: 'top-left', label: 'Top Left', icon: 'format_align_left' },
@@ -37,22 +36,11 @@ export function PageNumbers() {
 
   async function handleAddNumbers() {
     if (files.length === 0) return
-    const start = parseWhole(startFrom)
-    if (start === null) {
-      setError('Enter a whole number, 1 or more, for “Start from”.')
-      return
-    }
-    setProcessing(true)
-    setResult(null)
-    setError('')
-
-    try {
-      setResult(await runPdfJob('page-numbers', { bytes: await readBytes(files[0]), options: { position, style, prefix, startFrom: start } }))
-    } catch (e) {
-      setError(describeError(e))
-    } finally {
-      setProcessing(false)
-    }
+    await run(async () => {
+      const start = parseWhole(startFrom)
+      if (start === null) throw new PdfInputError('Enter a whole number, 1 or more, for “Start from”.')
+      return runPdfJob('page-numbers', { bytes: await readBytes(files[0]), options: { position, style, prefix, startFrom: start } })
+    })
   }
 
   return (

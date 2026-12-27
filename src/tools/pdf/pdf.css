@@ -669,6 +669,17 @@ button.pdf-option-card {
   background: var(--pdf-canvas);
 }
 
+.pdf-preview-body:focus-visible {
+  outline-offset: -2px;
+}
+
+/* auto margins centre a page that fits, and leave one that doesn't scrollable from its first corner */
+.pdf-preview-body canvas {
+  display: block;
+  flex: none;
+  margin: auto;
+}
+
 .pdf-preview-loading {
   display: flex;
   flex-direction: column;
@@ -1271,6 +1282,10 @@ ol.pdf-file-list-inner {
 }
 
 @media (max-width: 520px) {
+  .pdf-preview-body {
+    padding: 12px;
+  }
+
   .pdf-dropzone.is-compact .pdf-dropzone-hint {
     display: none;
   }

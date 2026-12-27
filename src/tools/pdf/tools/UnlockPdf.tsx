@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { FileDropzone, FileList } from '../components/FileDropzone'
 import { ProcessedPdfActions } from '../components/ProcessedPdfActions'
 import { ErrorText } from '../components/ErrorText'
-import { describeError } from '../lib/errors'
+import { useJobResult } from '../components/useJobResult'
 import { readBytes } from '../lib/files'
 import { runPdfJob } from '../runner'
 import { SubtoolHeader } from '../components/SubtoolHeader'
@@ -10,27 +10,11 @@ import { SubtoolHeader } from '../components/SubtoolHeader'
 export function UnlockPdf() {
   const [files, setFiles] = useState<File[]>([])
   const [password, setPassword] = useState('')
-  const [processing, setProcessing] = useState(false)
-  const [result, setResult] = useState<Uint8Array | null>(null)
-  const [note, setNote] = useState('')
-  const [error, setError] = useState('')
+  const { run, running: processing, result, error } = useJobResult<{ bytes: Uint8Array; note?: string }>([files[0], password])
 
   async function handleUnlock() {
     if (files.length === 0) return
-    setProcessing(true)
-    setError('')
-    setResult(null)
-    setNote('')
-
-    try {
-      const unlocked = await runPdfJob('unlock', { bytes: await readBytes(files[0]), password })
-      setResult(unlocked.bytes)
-      setNote(unlocked.note ?? '')
-    } catch (e) {
-      setError(describeError(e))
-    } finally {
-      setProcessing(false)
-    }
+    await run(async () => runPdfJob('unlock', { bytes: await readBytes(files[0]), password }))
   }
 
   return (
@@ -55,8 +39,8 @@ export function UnlockPdf() {
 
       {result && (
         <>
-          {note && <p className="pdf-notes">{note}</p>}
-          <ProcessedPdfActions fileName="unlocked.pdf" outputBytes={result} />
+          {result.note && <p className="pdf-notes">{result.note}</p>}
+          <ProcessedPdfActions fileName="unlocked.pdf" outputBytes={result.bytes} />
         </>
       )}
     </div>

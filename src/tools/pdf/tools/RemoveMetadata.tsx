@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { FileDropzone, FileList } from '../components/FileDropzone'
 import { ProcessedPdfActions } from '../components/ProcessedPdfActions'
 import { ErrorText } from '../components/ErrorText'
+import { useJobResult } from '../components/useJobResult'
 import { SubtoolHeader } from '../components/SubtoolHeader'
-import { describeError } from '../lib/errors'
 import { readBytes } from '../lib/files'
 import type { MetadataFinding, MetadataKind, MetadataReport } from '../ops/metadata'
 import { runPdfJob } from '../runner'
@@ -92,22 +92,11 @@ export function RemoveMetadata() {
   const [files, setFiles] = useState<File[]>([])
   const [attachments, setAttachments] = useState(false)
   const [javascript, setJavascript] = useState(false)
-  const [processing, setProcessing] = useState(false)
-  const [report, setReport] = useState<MetadataReport | null>(null)
-  const [error, setError] = useState('')
+  const { run, running: processing, result: report, error } = useJobResult<MetadataReport>([files[0], attachments, javascript])
 
   async function handleRemove() {
     if (files.length === 0) return
-    setProcessing(true)
-    setReport(null)
-    setError('')
-    try {
-      setReport(await runPdfJob('remove-metadata', { bytes: await readBytes(files[0]), options: { attachments, javascript } }))
-    } catch (e) {
-      setError(describeError(e))
-    } finally {
-      setProcessing(false)
-    }
+    await run(async () => runPdfJob('remove-metadata', { bytes: await readBytes(files[0]), options: { attachments, javascript } }))
   }
 
   return (
