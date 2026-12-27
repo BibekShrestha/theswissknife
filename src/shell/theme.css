@@ -770,6 +770,9 @@ code {
   .shell-modes { flex-basis: 100%; order: 1; overflow-x: auto; }
 }
 
+/* Inside: the scrolling row, or a tool's own segmented control, clips a ring drawn outside. */
+.shell-modes :focus-visible { outline-offset: -2px; }
+
 @media (max-width: 620px) {
   .shell-toolbar { column-gap: 4px; }
   .shell-toolbar > button { min-width: 36px; padding-inline: 8px; }

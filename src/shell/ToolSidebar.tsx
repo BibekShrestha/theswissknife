@@ -24,14 +24,16 @@ export function ToolSidebar({ path, open, onClose }: ToolSidebarProps) {
 
   // Centre the open tool's row when it is out of sight, by the list's own
   // scrollTop: scrollIntoView could also move the page. The list is the row's
-  // offsetParent (position: relative in theme.css).
+  // offsetParent (position: relative in theme.css). A filtered list shows its
+  // own top; clearing the filter brings the row back.
   useLayoutEffect(() => {
+    if (query) return
     const row = asideRef.current?.querySelector<HTMLElement>('.active')
     const list = row?.offsetParent
     if (!list) return
     const top = row.offsetTop - list.scrollTop
     if (top < 0 || top + row.offsetHeight > list.clientHeight) list.scrollTop += top - list.clientHeight / 2
-  }, [path])
+  }, [path, !query])
 
   // Each category keeps its own number while filtering, so "06 PDF" stays 06.
   const groups = categories

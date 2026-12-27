@@ -185,6 +185,16 @@ describe('the tool index beside a tool', () => {
       expect(list.scrollTop).toBe(300)
       await act(async () => navigate(slug(9)))
       expect(list.scrollTop).toBe(300) // still in sight: no jump under the pointer
+
+      const filter = document.querySelector<HTMLInputElement>('.tool-sidebar-filter input')!
+      const type = (value: string) => act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(filter, value)
+        filter.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await type('jq')
+      list.scrollTop = 0 // the short list
+      await type('')
+      expect(list.scrollTop).toBeGreaterThan(0)
     } finally {
       vi.restoreAllMocks()
     }

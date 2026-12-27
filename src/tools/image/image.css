@@ -1044,13 +1044,19 @@
   }
 }
 
-/* All five fit a phone's width. */
-@media (max-width: 620px) {
+/* All five fit a phone's width, or beside the sidebar at its narrowest. */
+@media (max-width: 620px), (min-width: 961px) and (max-width: 1050px) {
   .image-tabs {
     gap: 0;
   }
 
   .image-tab {
     padding-inline: 5px;
+  }
+}
+
+@media (min-width: 961px) and (max-width: 1050px) {
+  .image-mark {
+    display: none;
   }
 }
