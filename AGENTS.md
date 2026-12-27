@@ -259,7 +259,8 @@ the precache list built by `scripts/sw-manifest.ts`.
   spellings. When no tool has every word, those with the most in their name and
   keywords are returned as `partial`, and each filter says "No exact match"; so
   it does for the jobs in `notOffered` ("image to text"). "convert" beside other
-  words is left out when that finds a tool with all the rest.
+  words is left out when that finds a tool with all the rest, but that is a
+  match only if the rest is a listed phrase ("csv to json", not "heic").
   Letter-by-letter matches in names ("jwtg") come last. The 404 page is
   stricter: no taglines or categories, a keyword phrase counts only when the
   path has all of it, and a word any site has in its paths (`SITE_WORDS`: add

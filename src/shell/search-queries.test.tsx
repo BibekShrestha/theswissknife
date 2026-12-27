@@ -216,15 +216,18 @@ const QUERIES: Record<string, string | string[]> = {
   'csv to json converter': 'csv',
   convert: 'convert',
   'days between two dates': 'dates',
+  'days between 2 dates': 'dates',
+  'convert csv': 'csv',
 }
 
 /** Complete matches: none of these may say "No exact match". */
-const EXACT = ['convert csv to json', 'convert json to csv', 'csv to json converter', 'convert', 'days between two dates', 'one time password generator', 'text to qr image', 'pdf to text']
+const EXACT = ['png t', 'image t', 'jpg to p', 'convert csv', 'convert image', 'convert yaml to json', 'timezone converter', 'convert csv to json', 'convert json to csv', 'csv to json converter', 'convert', 'days between two dates', 'one time password generator', 'text to qr image', 'pdf to text']
 
 /** Jobs no tool does, though some tool has all their words: only ever the closest tools. */
 const NOT_OFFERED = [
   'password generator', 'generate password', 'generate passwords', 'password generator online', 'image to text', 'convert image to text',
   'image to text converter', 'text from image', 'extract text from images', 'scan text from image', 'jpg to text', 'png to text',
+  'read text from image', 'extract text from png', 'convert heic', 'heic converter', 'convert pem to der', 'convert pdf to markdown', 'convert json to excel',
 ]
 
 const wrong = (first: (query: string) => string | undefined) =>
