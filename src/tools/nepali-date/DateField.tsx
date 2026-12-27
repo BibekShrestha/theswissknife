@@ -79,6 +79,8 @@ export function DateField({ label, value, onChange, onValid }: Props) {
           <input
             value={bsDraft}
             onChange={(event) => onBs(event.target.value)}
+            // A date pasted next to the one already here would never read as a date.
+            onPaste={(event) => { if (parseBs(event.clipboardData.getData('text')).ok) event.currentTarget.select() }}
             spellCheck={false}
             autoComplete="off"
             aria-invalid={!parsed.ok}
