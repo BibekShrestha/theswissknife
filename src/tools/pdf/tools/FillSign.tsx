@@ -3,8 +3,9 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { FileDropzone, FileList } from '../components/FileDropzone'
 import { ProcessedPdfActions } from '../components/ProcessedPdfActions'
 import { ErrorText } from '../components/ErrorText'
+import { useJobResult } from '../components/useJobResult'
 import { SubtoolHeader } from '../components/SubtoolHeader'
-import { describeError, XFA_ONLY_MESSAGE } from '../lib/errors'
+import { describeError, PdfInputError, XFA_ONLY_MESSAGE } from '../lib/errors'
 import { readBytes } from '../lib/files'
 import { getPdfJs } from '../lib/pdfjs'
 import { encodingProblem } from '../lib/winansi'
@@ -48,9 +49,7 @@ export function FillSign() {
   const [dialog, setDialog] = useState(false)
   const nextId = useRef(1)
   const [flatten, setFlatten] = useState(false)
-  const [processing, setProcessing] = useState(false)
-  const [result, setResult] = useState<FillSignResult | null>(null)
-  const [error, setError] = useState('')
+  const { run, running: processing, result, error } = useJobResult<FillSignResult>([loaded, values, items, flatten])
   const addSignatureButton = useRef<HTMLButtonElement>(null)
 
   const fields = loaded?.report.fields ?? []
@@ -72,8 +71,6 @@ export function FillSign() {
     setItems([])
     setSelected(null)
     setPlacing(null)
-    setResult(null)
-    setError('')
     views.current.clear()
   }
 
@@ -108,9 +105,6 @@ export function FillSign() {
       if (opened) void opened.close()
     }
   }, [files])
-
-  // any edit makes the last output stale
-  useEffect(() => setResult(null), [values, items, flatten])
 
   const viewOf = async (p: number): Promise<Size> => {
     const known = views.current.get(p)
@@ -235,22 +229,16 @@ export function FillSign() {
 
   async function create() {
     if (!loaded) return
-    setError('')
-    const problem = blockingProblems(fields, values, items)
-    if (problem) return setError(problem)
-    const changed = changedValues(fields, values, initial)
-    const { stamps, images } = toStamps(items, signatures.map((s) => s.png))
-    if (!flatten && stamps.length === 0 && Object.keys(changed).length === 0) {
-      return setError('Nothing to write yet: fill in a field, place something on a page, or tick Flatten.')
-    }
-    setProcessing(true)
-    try {
-      setResult(await runPdfJob('fill-sign', { bytes: loaded.bytes.slice(), options: { values: changed, flatten, stamps, images } }))
-    } catch (e) {
-      setError(describeError(e))
-    } finally {
-      setProcessing(false)
-    }
+    await run(async () => {
+      const problem = blockingProblems(fields, values, items)
+      if (problem) throw new PdfInputError(problem)
+      const changed = changedValues(fields, values, initial)
+      const { stamps, images } = toStamps(items, signatures.map((s) => s.png))
+      if (!flatten && stamps.length === 0 && Object.keys(changed).length === 0) {
+        throw new PdfInputError('Nothing to write yet: fill in a field, place something on a page, or tick Flatten.')
+      }
+      return runPdfJob('fill-sign', { bytes: loaded.bytes.slice(), options: { values: changed, flatten, stamps, images } })
+    })
   }
 
   const report = loaded?.report

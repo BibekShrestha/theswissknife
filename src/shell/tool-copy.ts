@@ -61,12 +61,12 @@ export const keywords: Record<string, string> = {
   markdown: 'md, readme, markdown editor, markdown viewer, markdown to pdf, markdown to html, md to pdf, md to html, latex, katex, math, mermaid, diagram, github flavored, gfm',
   time: 'timestamp, epoch, epoch converter, unix timestamp, posix, timestamp to date, epoch to date, date to timestamp, milliseconds, seconds, microseconds, nanoseconds, iso 8601, current time, now, ms',
   cron: 'crontab, cron job, cron expression, schedule, next run, crontab parser, reader, checker',
-  dates: 'timezone, timezone converter, time zone converter, world clock, meeting time, meeting planner, utc, gmt, est, pst, cet, ist, offset, dst, daylight saving, date difference, date calculator, days between dates, add days, duration, business days, working days, subtract',
+  dates: 'timezone, timezone converter, time zone converter, world clock, meeting time, meeting planner, utc, gmt, est, pst, cet, ist, offset, dst, daylight saving, date difference, date calculator, days between dates, days between two dates, days between 2 dates, add days, duration, business days, working days, subtract',
   pdf: 'merge pdf, split pdf, compress pdf, sign pdf, password, combine, join, extract pages, remove pages, delete pages, reorder pages, organize, rotate, reduce pdf size, pdf to image, pdf to png, image to pdf, jpg to pdf, png to pdf, pdf to text, extract text, page numbers, watermark, protect, encrypt, lock, unlock, decrypt, signature, fill form, pdf editor, pdf metadata, remove, document',
   image: 'resize image, crop, compress image, convert image, picture, photo, jpg, jpeg, png, webp, gif, jpg to png, png to jpg, webp to jpg, webp to png, svg to png, avif, bmp, reduce image size, reduce file size, resizer, cropper, compressor, batch, aspect ratio, shrink, optimize',
   qr: 'barcode, wifi qr, wifi, vcard, contact card, url to qr, text to qr, link, scan qr, qr reader, read qr, decode qr, maker, logo, sms, email, phone, location, event',
   exif: 'gps, heic, remove metadata, image metadata, remove exif, strip exif, photo location, remove location, geotag, image, picture, remover, privacy, xmp, iptc, icc, avif, date taken',
-  csv: 'excel, spreadsheet, tsv, table, csv editor, csv to json, csv to markdown, tsv to csv, open csv, comma separated, tab separated, delimiter, cells, rows, columns',
+  csv: 'excel, spreadsheet, tsv, table, csv editor, convert csv, csv to json, csv to markdown, tsv to csv, open csv, comma separated, tab separated, delimiter, cells, rows, columns',
   'html-table': 'html to csv, html table to csv, html table to json, html table to markdown, web table, website, scrape, tsv, colspan',
   uuid: 'guid, uuid generator, guid generator, unique id, random id, identifier, generator, validator, decode uuid',
   convert: 'yaml to json, json to yaml, toml to json, json to toml, yaml to toml, toml to yaml, yml, yaml validator, json validator, validate json, validate yaml, json formatter, json beautifier, yaml formatter, format, beautify, sort keys, config',
@@ -82,3 +82,13 @@ export const keywords: Record<string, string> = {
   'nepal-coords': 'gps, lat long, lat lon, latitude, longitude, coordinate converter, dms, dms to decimal, decimal degrees, easting, northing, survey, epsg 6208',
   'driving-test': 'driving licence, driving test, written test, likhit, mock test, practice test, quiz, traffic signs, road signs, motorcycle, bike, scooter, car, questions',
 }
+
+/**
+ * Jobs no tool here does although some tool has every word of them ("one time
+ * password" plus "code generator"). The search shows its closest tools for
+ * exactly these, in any order, but doesn't call them a match. A list, because
+ * asking for all words in one entry would doubt the right answer to one query in
+ * nine ("base 64", "random uuid generator").
+ */
+export const notOffered =
+  'password generator, generate password, image to text, extract text from image, read text from image, scan text from image, extract text from jpg, extract text from png, jpg to text, png to text, json to excel, csv to excel'

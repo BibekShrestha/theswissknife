@@ -1,5 +1,5 @@
 import { tools, type ToolMeta } from './registry'
-import { keywords, taglines } from './tool-copy'
+import { keywords, notOffered, taglines } from './tool-copy'
 
 /**
  * The one matcher behind the palette, the landing index, the sidebar and the
@@ -44,6 +44,12 @@ function terms(query: string): string[] {
   const all = split(query)
   const rest = all.filter((word) => !FILLER.includes(word))
   return rest.length ? rest : all
+}
+
+/** "convert csv to json" asks for "csv to json"; "convert" on its own is a query. */
+function withoutConvert(words: string[]): string[] {
+  const rest = words.filter((word) => !word.startsWith('convert'))
+  return rest.length ? rest : words
 }
 
 /** "pdfs" is "pdf". */
@@ -93,17 +99,27 @@ function fit(words: string[], cost: (term: string) => number): Fit {
   return best[words.length]
 }
 
-/** The commands leaving out the fewest words, best first; none when nothing fits. Ties keep input order. */
-function closest(list: Command[], words: string[], cost: (command: Command, term: string) => number) {
-  const phrase = words.join(' ')
-  // A phrase from the keywords says which way round: "json to csv" is not the CSV viewer.
-  const listed = ({ keywords }: Command) =>
-    words.length > 1 && !!keywords?.split(',').some((entry) => terms(entry).join(' ').startsWith(phrase))
+/** A phrase from the keywords says which way round: "json to csv" is not the CSV viewer. */
+const listed = ({ keywords }: Command, words: string[]) =>
+  words.length > 1 && !!keywords?.split(',').some((entry) => terms(entry).join(' ').startsWith(words.join(' ')))
+
+/**
+ * The commands leaving out the fewest words, best first; none when nothing
+ * fits. Ties keep input order. "convert" may be left out if that finds the
+ * rest; `unsure` when nothing then says the tool found does convert it.
+ */
+function closest(list: Command[], words: string[], cost: (command: Command, term: string) => number): { missed: number; found: Command[]; unsure?: boolean } {
   const rows = list.map((command) => {
     const { missed, distance } = fit(words, (term) => cost(command, term))
-    return { command, missed, distance: listed(command) ? distance - 25 : distance }
+    return { command, missed, distance: listed(command, words) ? distance - 25 : distance }
   })
   const missed = Math.min(words.length, ...rows.map((row) => row.missed))
+  const job = withoutConvert(words)
+  if (job.length < words.length) {
+    const rest = closest(list, job, cost)
+    const sure = !rest.missed && listed(rest.found[0], job)
+    if (sure || (missed && !rest.missed)) return { ...rest, unsure: !sure }
+  }
   const fits = missed < words.length ? rows.filter((row) => row.missed === missed).sort(closer) : []
   return { missed, found: fits.map((row) => row.command) }
 }
@@ -119,9 +135,18 @@ function isSubsequence(haystack: string, needle: string): boolean {
   return false
 }
 
+/** All its words are here, but in tools that do something else ("image to text" is no QR code). */
+function isNotOffered(words: string[]): boolean {
+  const job = withoutConvert(words)
+  return notOffered.split(',').some((entry) => {
+    const wanted = terms(entry)
+    return wanted.length === job.length && wanted.every((word) => job.some((term) => (term.length > 3 && word.startsWith(term)) || same(term, word)))
+  })
+}
+
 export interface Results<T> {
   found: T[]
-  /** No tool has every word; these have the most of them, and the page says so. */
+  /** No tool does all of it; these have the most of its words, and the page says so. */
   partial: boolean
 }
 
@@ -136,7 +161,7 @@ export function rank(list: Command[], query: string): Results<Command> {
   const words = terms(query)
   if (!words.length) return { found: [], partial: false }
   const all = closest(list, words, distance)
-  if (!all.missed) return { found: all.found, partial: false }
+  if (!all.missed) return { found: all.found, partial: !!all.unsure || isNotOffered(words) }
   const { found } = closest(
     list.map((command) => ({ ...command, hint: '', category: '' })),
     words,
@@ -156,7 +181,7 @@ export function searchTools(query: string): Results<ToolMeta> {
 
 /** Words of ours that any site has in its paths, or that any tool could have in its name: alone they point to nothing. */
 const SITE_WORDS =
-  'batch broadcast calculator calendar car change checker claims code config contact data document email event export form generator headers hosts join js license link location logo maker map network now password phone preview privacy query quiz reader remove schedule secret sensitive signature sms test validator verification website'.split(' ')
+  'batch broadcast calculator calendar car change checker claims code config contact data document email event export form generate generator headers hosts join js license link location logo maker map network now password phone preview privacy query quiz reader remove schedule secret sensitive signature sms test validator verification website'.split(' ')
 const ordinary = (term: string) => SITE_WORDS.some((word) => same(term, word))
 
 const vocabulary = new Set(commands.flatMap(({ name, keywords }) => split(`${name} ${keywords}`)))
