@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
+import { useDraft } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import type { DiffError, DiffMode, DiffResult, Segment } from './compute'
 import { hasPatch, patchLabels, unifiedPatch } from './patch'
@@ -23,25 +24,45 @@ const SAMPLE_B = `{
   "offline": true
 }
 `
+interface Docs {
+  left: string
+  right: string
+  names: [string, string]
+  /** Sides opened from an empty file: compared as they are, not asked for. */
+  emptyFiles: [boolean, boolean]
+  /** "Compare with empty" was clicked. */
+  againstEmpty: boolean
+}
+type Side = 'left' | 'right'
+
+const SAMPLE: Docs = { left: SAMPLE_A, right: SAMPLE_B, names: ['original', 'changed'], emptyFiles: [false, false], againstEmpty: false }
+/** Either side's: Swap leaves the sample untouched. */
+const isSample = (text: string) => text === SAMPLE_A || text === SAMPLE_B
+
+const other = (side: Side): Side => (side === 'left' ? 'right' : 'left')
+const put = <T,>(pair: [T, T], side: Side, value: T): [T, T] => (side === 'left' ? [value, pair[1]] : [pair[0], value])
+
 const CONTEXT = 3
 const PAGE = 3000
 
 type Layout = 'split' | 'unified'
 
 export default function DiffTool() {
-  const [left, setLeft] = useState(SAMPLE_A)
-  const [right, setRight] = useState(SAMPLE_B)
-  const [names, setNames] = useState<[string, string]>(['original', 'changed'])
-  const [mode, setMode] = useState<DiffMode>('text')
-  const [layout, setLayout] = useState<Layout>('split')
-  const [ignoreWhitespace, setIgnoreWhitespace] = useState(false)
-  const [ignoreCase, setIgnoreCase] = useState(false)
+  const [docs, setDocs] = useDraft('diff.docs', SAMPLE)
+  const { left, right, names, emptyFiles, againstEmpty } = docs
+  // a file is read asynchronously: what it replaces is what is there when it arrives
+  const docsNow = useRef(docs)
+  docsNow.current = docs
+  const [mode, setMode] = useDraft<DiffMode>('diff.mode', 'text')
+  const [layout, setLayout] = useDraft<Layout>('diff.layout', 'split')
+  const [ignoreWhitespace, setIgnoreWhitespace] = useDraft('diff.ignoreWhitespace', false)
+  const [ignoreCase, setIgnoreCase] = useDraft('diff.ignoreCase', false)
   const [result, setResult] = useState<DiffResult | DiffError | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [running, setRunning] = useState(false)
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set())
   const [limit, setLimit] = useState(PAGE)
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
   const runnerRef = useRef<ReturnType<typeof createDiffRunner>>(null)
 
@@ -51,7 +72,19 @@ export default function DiffTool() {
     return () => runner.dispose()
   }, [])
 
+  const oneSided = !left !== !right
+  const needsLeft = !left && !emptyFiles[0]
+  const needsRight = !right && !emptyFiles[1]
+  const waiting = needsLeft && needsRight
+    ? 'Paste or drop text on both sides to compare them.'
+    : (needsLeft || needsRight) && !againstEmpty ? `Now add the ${needsLeft ? 'original' : 'changed'} text.` : ''
+
   useEffect(() => {
+    if (waiting) {
+      setResult(null)
+      setRunning(false)
+      return
+    }
     let live = true
     const timer = setTimeout(() => {
       setRunning(true)
@@ -65,7 +98,7 @@ export default function DiffTool() {
       })
     }, 200)
     return () => { live = false; clearTimeout(timer) }
-  }, [left, right, mode, ignoreWhitespace, ignoreCase])
+  }, [left, right, mode, ignoreWhitespace, ignoreCase, waiting])
 
   const diff = result && !('error' in result) ? result : null
   const rows = useMemo(() => (diff ? buildRows(diff, CONTEXT, expanded, layout) : []), [diff, expanded, layout])
@@ -82,11 +115,39 @@ export default function DiffTool() {
     ? 'No patch in JSON mode: both sides are re-printed with sorted keys, so a patch would apply to neither input'
     : undefined
 
-  const swap = () => {
-    setLeft(right)
-    setRight(left)
-    setNames([names[1], names[0]])
+  const edit = (next: Partial<Docs>) => {
+    dismissToast()
+    setDocs((now) => {
+      const docs = { ...now, ...next }
+      // "Compare with empty" is for this one-sided pair, not the next
+      return { ...docs, againstEmpty: docs.againstEmpty && !docs.left !== !docs.right }
+    })
   }
+  /** `lost` is the text being replaced: Undo is offered when it is the visitor's own. */
+  const replace = (message: string, next: Partial<Docs>, lost: string) => {
+    const before = docsNow.current
+    edit(next)
+    if (lost && !isSample(lost)) showToast(message, { label: 'Undo', run: () => setDocs(before) })
+  }
+  /** The first text of the visitor's own also clears the sample on the other side. */
+  const startsFresh = (side: Side) => {
+    const now = docsNow.current
+    return (!now[side] || isSample(now[side])) && isSample(now[other(side)])
+  }
+  const paste = (side: Side, event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!event.clipboardData.getData('text/plain')) return
+    if (isSample(docs[side])) event.currentTarget.select()
+    if (startsFresh(side)) edit({ ...SAMPLE, [side]: docs[side], [other(side)]: '' })
+  }
+  const openFile = (side: Side, text: string, name: string) => {
+    const now = docsNow.current
+    const kept = startsFresh(side) ? { ...SAMPLE, [other(side)]: '' } : now
+    replace(`Opened ${name}`, { ...kept, [side]: text, names: put(kept.names, side, name), emptyFiles: put(kept.emptyFiles, side, !text) }, now[side])
+  }
+  const clear = (side: Side) =>
+    replace('Input cleared', { [side]: '', names: put(names, side, SAMPLE.names[side === 'left' ? 0 : 1]), emptyFiles: put(emptyFiles, side, false) }, docs[side])
+
+  const swap = () => edit({ left: right, right: left, names: [names[1], names[0]], emptyFiles: [emptyFiles[1], emptyFiles[0]] })
   const download = () => {
     const url = URL.createObjectURL(new Blob([buildPatch()], { type: 'text/x-diff' }))
     const link = Object.assign(document.createElement('a'), { href: url, download: 'changes.diff' })
@@ -101,7 +162,6 @@ export default function DiffTool() {
         localLabel="local comparison"
       >
         <button onClick={swap} aria-label="Swap sides" title="Swap original and changed"><span className="material-symbols-outlined" aria-hidden>swap_horiz</span></button>
-        <button onClick={() => { setLeft(SAMPLE_A); setRight(SAMPLE_B); setNames(['original', 'changed']) }} aria-label="Reset to sample" title="Reset to sample"><span className="material-symbols-outlined" aria-hidden>auto_fix_high</span></button>
       </ToolHeader>
 
       <main id="main-content" className="diff-main">
@@ -119,8 +179,10 @@ export default function DiffTool() {
         </section>
 
         <section className="diff-inputs">
-          <InputPane step="01" title="Original" name={names[0]} value={left} onChange={setLeft} onFile={(text, name) => { setLeft(text); setNames([name, names[1]]) }} onError={showToast} />
-          <InputPane step="02" title="Changed" name={names[1]} value={right} onChange={setRight} onFile={(text, name) => { setRight(text); setNames([names[0], name]) }} onError={showToast} />
+          <InputPane step="01" title="Original" name={names[0]} value={left} onChange={(text) => edit({ left: text })} onPaste={(event) => paste('left', event)} onClear={() => clear('left')} onFile={(text, name) => openFile('left', text, name)} onError={showToast}>
+            <button onClick={() => replace('Sample loaded', SAMPLE, [left, right].find((text) => text && !isSample(text)) ?? '')} disabled={left === SAMPLE_A && right === SAMPLE_B} title="Fill both sides with a sample">Sample</button>
+          </InputPane>
+          <InputPane step="02" title="Changed" name={names[1]} value={right} onChange={(text) => edit({ right: text })} onPaste={(event) => paste('right', event)} onClear={() => clear('right')} onFile={(text, name) => openFile('right', text, name)} onError={showToast} />
         </section>
 
         <section className={`diff-output${result && 'error' in result ? ' has-error' : ''}`} aria-label="Differences">
@@ -131,6 +193,10 @@ export default function DiffTool() {
             <button onClick={() => void copy(buildPatch(), 'Patch')} disabled={!exportable} title={patchTitle ?? 'Copy as a unified diff (diff -u)'}><span className="material-symbols-outlined" aria-hidden>content_copy</span> Patch</button>
             <button onClick={download} disabled={!exportable} aria-label="Download patch" title={patchTitle ?? 'Download changes.diff'}><span className="material-symbols-outlined" aria-hidden>download</span></button>
           </header>
+          <div className={waiting ? 'diff-waiting' : undefined}>
+            <span role="status">{waiting}</span>
+            {waiting && oneSided && <button onClick={() => setDocs((now) => ({ ...now, againstEmpty: true }))}>Compare with empty</button>}
+          </div>
           {result && 'error' in result && <div className="diff-error" role="alert">{result.error}</div>}
           {diff?.notes.map((note) => <div className="diff-note" key={note}>{note}</div>)}
           {identical && <div className="diff-same">No differences{mode === 'json' ? ' — the two documents hold the same data.' : '.'}</div>}
@@ -168,11 +234,15 @@ interface InputPaneProps {
   name: string
   value: string
   onChange: (value: string) => void
+  onPaste: (event: ClipboardEvent<HTMLTextAreaElement>) => void
+  onClear: () => void
   onFile: (text: string, name: string) => void
   onError: (message: string) => void
+  /** Extra header buttons. */
+  children?: ReactNode
 }
 
-function InputPane({ step, title, name, value, onChange, onFile, onError }: InputPaneProps) {
+function InputPane({ step, title, name, value, onChange, onPaste, onClear, onFile, onError, children }: InputPaneProps) {
   const [over, setOver] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const load = async (file: File | undefined) => {
@@ -196,10 +266,11 @@ function InputPane({ step, title, name, value, onChange, onFile, onError }: Inpu
         <div><span className="diff-step">{step}</span><strong>{title}</strong></div>
         <span title={name}>{name} · {lines.toLocaleString()} lines</span>
         <button onClick={() => fileRef.current?.click()} aria-label={`Open file as ${title.toLowerCase()}`} title="Open a file (or drop one here)"><span className="material-symbols-outlined" aria-hidden>folder_open</span></button>
-        <button onClick={() => onChange('')} disabled={!value} aria-label={`Clear ${title.toLowerCase()}`}><span className="material-symbols-outlined" aria-hidden>close</span></button>
+        {children}
+        <button onClick={onClear} disabled={!value} aria-label={`Clear ${title.toLowerCase()}`} title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
         <input ref={fileRef} type="file" hidden onChange={(e) => { void load(e.target.files?.[0]); e.target.value = '' }} />
       </header>
-      <textarea value={value} onChange={(e) => onChange(e.target.value)} spellCheck={false} aria-label={`${title} text`} placeholder="Paste text or drop a file" wrap="off" />
+      <textarea value={value} onChange={(e) => onChange(e.target.value)} onPaste={onPaste} spellCheck={false} aria-label={`${title} text`} placeholder="Paste text or drop a file" wrap="off" />
     </article>
   )
 }

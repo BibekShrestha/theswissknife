@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
+import { useDraft } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import {
   compareDigest, decodeKey, digestAll, encodeDigest, hmacAll, utf8,
@@ -20,19 +21,19 @@ function formatBytes(n: number) {
 }
 
 export default function HashTool() {
-  const [text, setText] = useState(SAMPLE)
-  const [file, setFile] = useState<FileSource | null>(null)
+  const [text, setText] = useDraft('hash.text', SAMPLE)
+  const [file, setFile] = useDraft<FileSource | null>('hash.file', null)
   const [reading, setReading] = useState(false)
-  const [key, setKey] = useState('')
-  const [keyEncoding, setKeyEncoding] = useState<KeyEncoding>('utf8')
-  const [output, setOutput] = useState<OutputEncoding>('hex')
-  const [expected, setExpected] = useState('')
+  const [key, setKey] = useState('') // a secret: never a draft
+  const [keyEncoding, setKeyEncoding] = useDraft<KeyEncoding>('hash.keyEncoding', 'utf8')
+  const [output, setOutput] = useDraft<OutputEncoding>('hash.output', 'hex')
+  const [expected, setExpected] = useDraft('hash.expected', '')
   // each result remembers the input it was computed for, so a digest (and a
   // "match") is never shown next to different input while that one hashes
   const [result, setResult] = useState<{ data: Uint8Array; key: KeyResult | null; rows: DigestRow[]; error: string } | null>(null)
   const [dragging, setDragging] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
 
   const data = useMemo(() => file ? file.bytes : utf8(text), [file, text])
@@ -65,12 +66,21 @@ export default function HashTool() {
     setReading(true)
     try {
       const bytes = new Uint8Array(await picked.arrayBuffer())
+      dismissToast()
       setFile({ kind: 'file', name: picked.name, size: picked.size, bytes })
     } catch (err) {
       showToast(`Could not read file: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setReading(false)
     }
+  }
+
+  /** Sample and Clear drop the text and any chosen file; Undo brings both back. */
+  const replaceInput = (message: string, next: string) => {
+    setFile(null)
+    setText(next)
+    if (file || (text && text !== SAMPLE)) showToast(message, { label: 'Undo', run: () => { setFile(file); setText(text) } })
+    else dismissToast()
   }
 
   const drop = (event: DragEvent<HTMLDivElement>) => {
@@ -100,9 +110,7 @@ export default function HashTool() {
       <ToolHeader
         brand={<><span className="tool-mark-accent">#</span> Hash &amp; HMAC</>}
         localLabel="WebCrypto · local"
-      >
-        <button onClick={() => { setFile(null); setText(SAMPLE) }} aria-label="Reset to sample" title="Reset to sample text"><span className="material-symbols-outlined" aria-hidden>auto_fix_high</span></button>
-      </ToolHeader>
+      />
 
       <main id="main-content" className="hash-main">
         <section className="hash-grid">
@@ -111,7 +119,8 @@ export default function HashTool() {
               <div><span className="hash-step">01</span><strong>Input</strong></div>
               <span>{file ? `${file.name} · ${formatBytes(file.size)}` : `${text.length.toLocaleString()} chars · ${formatBytes(data.length)} UTF-8`}</span>
               <button onClick={() => fileRef.current?.click()} aria-label="Choose file" title="Hash a file"><span className="material-symbols-outlined" aria-hidden>upload_file</span></button>
-              <button onClick={() => { setFile(null); setText('') }} disabled={!file && !text} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
+              <button onClick={() => replaceInput('Sample loaded', SAMPLE)} disabled={!file && text === SAMPLE}>Sample</button>
+              <button onClick={() => replaceInput('Input cleared', '')} disabled={!file && !text} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
               <input ref={fileRef} type="file" hidden onChange={(event) => { void openFile(event.target.files?.[0]); event.target.value = '' }} />
             </header>
             <div
@@ -125,10 +134,10 @@ export default function HashTool() {
                   <span className="material-symbols-outlined" aria-hidden>description</span>
                   <strong>{file.name}</strong>
                   <span>{formatBytes(file.size)} · read in this browser, not uploaded</span>
-                  <button onClick={() => setFile(null)}>Back to text</button>
+                  <button onClick={() => { dismissToast(); setFile(null) }}>Back to text</button>
                 </div>
               ) : (
-                <textarea value={text} onChange={(event) => setText(event.target.value)} spellCheck={false} aria-label="Text to hash" placeholder="Type or paste text (hashed as UTF-8), or drop a file here" />
+                <textarea value={text} onChange={(event) => { dismissToast(); setText(event.target.value) }} onPaste={(event) => { if (text === SAMPLE) event.currentTarget.select() }} spellCheck={false} aria-label="Text to hash" placeholder="Type or paste text (hashed as UTF-8), or drop a file here" />
               )}
               {reading && <div className="hash-reading">Reading file…</div>}
             </div>

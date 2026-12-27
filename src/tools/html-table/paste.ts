@@ -9,7 +9,7 @@
  * table in it, it wins.
  */
 
-const LOOKS_LIKE_TABLE_SOURCE = /<table[\s>]/i
+export const LOOKS_LIKE_TABLE_SOURCE = /<table[\s>]/i
 
 export function pickPaste(html: string, plain: string): { text: string; flavour: 'html' | 'plain' } | null {
   if (LOOKS_LIKE_TABLE_SOURCE.test(plain)) return { text: plain, flavour: 'plain' }

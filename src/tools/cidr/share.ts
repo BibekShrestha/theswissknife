@@ -50,8 +50,9 @@ const SHORT: Partial<Record<keyof State, string>> = {
   calc: 'q', splitNet: 'n', splitBy: 'by', splitValue: 'v', entries: 'l', a: 'a', b: 'b', range: 'r',
 }
 
-export function readFragment(hash: string): State {
-  const state: State = { ...DEFAULTS }
+/** `base` fills in what the fragment doesn't carry, such as the other tabs. */
+export function readFragment(hash: string, base = DEFAULTS): State {
+  const state: State = { ...base }
   if (!hash.startsWith('#')) return state
   let params: URLSearchParams
   try { params = new URLSearchParams(hash.slice(1)) } catch { return state }

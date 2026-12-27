@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { Toast } from '../../shell/Toast'
 import { useCopy } from '../../shell/useCopy'
+import { useDraft } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import { findingDetail, FINDING_TITLES, FLAG_LABELS, graphemeEscapes, LOUD_FLAGS, visible } from './copy'
 import type { Severity } from './lib/analyze'
@@ -34,15 +35,15 @@ const SEVERITY_SYMBOL: Record<Severity, string> = { danger: 'gpp_bad', warn: 'wa
 const SEVERITY_LABEL: Record<Severity, string> = { danger: 'Risky', warn: 'Check', info: 'Note' }
 
 export default function UnicodeTool() {
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
-  const [input, setInput] = useState(SAMPLE)
-  const [settled, setSettled] = useState(SAMPLE)
-  const [escapes, setEscapes] = useState(false)
+  const [input, setInput] = useDraft('unicode.input', SAMPLE)
+  const [settled, setSettled] = useState(input)
+  const [escapes, setEscapes] = useDraft('unicode.escapes', false)
   const [page, setPage] = useState(0)
-  const [tab, setTab] = useState<Tab>('chars')
-  const [form, setForm] = useState<Form>('NFKC')
-  const [cleanOptions, setCleanOptions] = useState<CleanOptions>({ keepEmoji: true, plainSpaces: true })
+  const [tab, setTab] = useDraft<Tab>('unicode.tab', 'chars')
+  const [form, setForm] = useDraft<Form>('unicode.form', 'NFKC')
+  const [cleanOptions, setCleanOptions] = useDraft<CleanOptions>('unicode.clean', { keepEmoji: true, plainSpaces: true })
   const [result, setResult] = useState<InspectResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -104,6 +105,12 @@ export default function UnicodeTool() {
     setJump(grapheme)
   }
 
+  const replaceInput = (message: string, next: string) => {
+    setInput(next)
+    if (input && input !== SAMPLE) showToast(message, { label: 'Undo', run: () => setInput(input) })
+    else dismissToast()
+  }
+
   const stats = result?.stats
   return (
     <div className="uni-app">
@@ -120,14 +127,15 @@ export default function UnicodeTool() {
                 <input type="checkbox" checked={escapes} onChange={(event) => { setEscapes(event.target.checked); setPage(0) }} />
                 <span>Decode escapes</span>
               </label>
-              <button onClick={() => setInput(SAMPLE)} disabled={input === SAMPLE}>Sample</button>
-              <button onClick={() => setInput('')} disabled={!input} aria-label="Clear text" title="Clear text">
+              <button onClick={() => replaceInput('Sample loaded', SAMPLE)} disabled={input === SAMPLE}>Sample</button>
+              <button onClick={() => replaceInput('Input cleared', '')} disabled={!input} aria-label="Clear" title="Clear">
                 <span className="material-symbols-outlined" aria-hidden>close</span>
               </button>
             </header>
             <textarea
               value={input}
-              onChange={(event) => setInput(event.target.value)}
+              onChange={(event) => { dismissToast(); setInput(event.target.value) }}
+              onPaste={(event) => { if (input === SAMPLE) event.currentTarget.select() }}
               spellCheck={false}
               aria-label="Text to inspect"
               placeholder="Paste text to see every character in it"
@@ -144,7 +152,7 @@ export default function UnicodeTool() {
             </dl>
           </section>
 
-          <Findings result={result} onJump={goTo} />
+          <Findings result={result} inSample={settled === SAMPLE} onJump={goTo} />
         </div>
 
         <section className="uni-pane uni-results" aria-label="Results">
@@ -179,13 +187,13 @@ export default function UnicodeTool() {
 
 type Copy = (text: string, what: string) => Promise<void>
 
-function Findings({ result, onJump }: { result: InspectResult | null, onJump: (grapheme: number) => void }) {
+function Findings({ result, inSample, onJump }: { result: InspectResult | null, inSample: boolean, onJump: (grapheme: number) => void }) {
   const findings = result?.findings ?? []
   return (
     <section className="uni-pane uni-findings" aria-labelledby="uni-findings-title">
       <header>
         <h2 id="uni-findings-title">Findings</h2>
-        <span className="uni-meta">{result ? (findings.length ? `${findings.length} kind${findings.length === 1 ? '' : 's'}` : 'none') : ''}</span>
+        <span className="uni-meta">{result ? (findings.length ? `${findings.length} kind${findings.length === 1 ? '' : 's'}${inSample ? ' in the sample' : ''}` : 'none') : ''}</span>
       </header>
       {result && findings.length === 0 && (
         <p className="uni-empty">

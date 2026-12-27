@@ -15,9 +15,10 @@ import { tools, type ToolMeta } from './registry'
 import { describeError, ErrorBoundary, isCssLoadError } from './ErrorBoundary'
 import { useModalFocus } from './focus'
 import { emit, Link, usePath } from './router'
-import { isPaletteKey, onOpenPalette, openPalette, suggestForPath } from './palette'
+import { isPaletteKey, onOpenPalette, openPalette } from './palette'
 import { openSidebar, setSidebarOpen, useSidebarOpen } from './sidebar'
 import { ToolSidebar } from './ToolSidebar'
+import { useSearch } from './useToolSearch'
 
 const cache = new Map<string, LazyExoticComponent<ComponentType>>()
 
@@ -85,7 +86,7 @@ export function skipToContent(event: MouseEvent<HTMLAnchorElement>) {
 }
 
 function NotFound({ path }: { path: string }) {
-  const suggestions = suggestForPath(tools, path)
+  const suggestions = useSearch(path)?.suggestForPath(path) ?? []
   return (
     <main id="main-content" className="shell-notfound">
       <h1>404</h1>

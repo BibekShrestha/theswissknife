@@ -28,7 +28,7 @@
 .ssl-card { background: var(--panel); border: 1px solid var(--border); min-width: 0; overflow: hidden; }
 .ssl-card > header { align-items: center; background: var(--panel-2); border-bottom: 1px solid var(--border); display: flex; gap: 9px; min-height: 38px; padding: 7px 11px; }
 .ssl-card > header strong { font-size: 11px; letter-spacing: .07em; text-transform: uppercase; }
-.ssl-card > header > span:last-child { color: var(--muted); font: 10px var(--font-mono); margin-left: auto; }
+.ssl-card > header > span:last-of-type { color: var(--muted); font: 10px var(--font-mono); margin-left: auto; }
 .ssl-step { color: var(--accent) !important; font: 700 10px var(--font-mono) !important; margin-left: 0 !important; }
 
 .ssl-source { display: flex; flex-direction: column; min-height: 310px; }
@@ -136,6 +136,8 @@
 @media (max-width: 560px) {
   .ssl-app { padding: 8px 10px 18px; }
   .ssl-intro { align-items: flex-start; padding: 14px; }
+  .ssl-source > header > span:last-of-type { display: none; }
+  .ssl-source > header > button { margin-left: auto; }
   .ssl-intro > div:first-child { height: 38px; width: 38px; }
   .ssl-intro h2 { font-size: 16px; }
   .ssl-details dl { grid-template-columns: 1fr; }

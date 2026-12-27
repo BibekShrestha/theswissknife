@@ -738,3 +738,15 @@ body.dragging .divider::after {
     justify-content: center;
   }
 }
+
+/* Five actions share one toolbar row with the menu and search: the version
+   badge and labels go first; on a phone the examples list takes the width left. */
+@media (max-width: 1220px) {
+  .app .badge, .jq-btn-label { display: none; }
+}
+
+@media (max-width: 620px) {
+  .app { padding-inline: 10px; }
+  .jq-brand-more { display: none; }
+  .examples-select { flex: 20 1 0; font-size: var(--fs-sm); min-width: 0; padding-inline: 4px; }
+}

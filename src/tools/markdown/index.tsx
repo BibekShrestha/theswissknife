@@ -382,7 +382,7 @@ export default function MarkdownTool() {
 
   return (
     <div className="md-app">
-      <ToolHeader brand={<><span className="material-symbols-outlined" aria-hidden>markdown</span> Markdown preview &amp; export</>} localLabel="local, no-upload">
+      <ToolHeader brand={<><span className="material-symbols-outlined" aria-hidden>markdown</span> Markdown preview<span className="md-brand-more"> &amp; export</span></>} localLabel="local, no-upload">
         <button className={setupOpen ? 'on' : ''} aria-expanded={setupOpen} onClick={() => setSetupOpen((v) => !v)} title="Theme, paper, margins, contents"><span className="material-symbols-outlined" aria-hidden>tune</span><span className="md-btn-label">Page setup</span></button>
         <button onClick={() => void exportHtml()} disabled={busy !== '' || !rendered} title="Download one self-contained .html file"><span className="material-symbols-outlined" aria-hidden>{busy === 'html' ? 'hourglass_top' : 'download'}</span><span className="md-btn-label">Export HTML</span></button>
         <button className="md-primary" onClick={() => void print()} disabled={busy !== '' || !rendered} title="Print, or Save as PDF from the dialog"><span className="material-symbols-outlined" aria-hidden>picture_as_pdf</span><span className="md-btn-label">Print / PDF</span></button>

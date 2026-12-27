@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { Toast } from '../../shell/Toast'
 import { useCopy } from '../../shell/useCopy'
+import { useDraft } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import type { InferOptions, InferResult, Target } from './engine'
 import type { PythonFlavor } from './emit/python'
@@ -28,20 +29,22 @@ const layoutLabel = { json: 'one JSON document', jsonl: 'JSON Lines', documents:
 const spawnWorker = () => new Worker(new URL('./json-types.worker.ts', import.meta.url), { type: 'module' })
 
 export default function JsonTypesTool() {
-  const [input, setInput] = useState(SAMPLE)
-  const [target, setTarget] = useState<Target>('typescript')
-  const [rootName, setRootName] = useState('Root')
-  const [arrayAsSamples, setArrayAsSamples] = useState(false)
-  const [formats, setFormats] = useState(false)
-  const [enums, setEnums] = useState(false)
-  const [enumMax, setEnumMax] = useState(8)
-  const [ts, setTs] = useState<TsOptions>({ declaration: 'interface', optional: 'question', readonly: false })
-  const [python, setPython] = useState<PythonFlavor>('typeddict')
+  const [input, setInput] = useDraft('json-types.input', SAMPLE)
+  const [target, setTarget] = useDraft<Target>('json-types.target', 'typescript')
+  const [rootName, setRootName] = useDraft('json-types.rootName', 'Root')
+  const [arrayAsSamples, setArrayAsSamples] = useDraft('json-types.arrayAsSamples', false)
+  const [formats, setFormats] = useDraft('json-types.formats', false)
+  const [enums, setEnums] = useDraft('json-types.enums', false)
+  const [enumMax, setEnumMax] = useDraft('json-types.enumMax', 8)
+  const [ts, setTs] = useDraft<TsOptions>('json-types.ts', { declaration: 'interface', optional: 'question', readonly: false })
+  const [python, setPython] = useDraft<PythonFlavor>('json-types.python', 'typeddict')
   const [outcome, setOutcome] = useState<RunOutcome | null>(null)
   const [busy, setBusy] = useState(false)
   const runner = useRef<ReturnType<typeof createInferRunner> | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
-  const { toast, showToast } = useToast()
+  const latestInput = useRef(input) // a file is read while the text can still change
+  latestInput.current = input
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
 
   const options = useMemo<InferOptions>(
@@ -76,12 +79,22 @@ export default function JsonTypesTool() {
   const meta = targets.find((item) => item.id === target)!
   const warnings = ok?.notes.filter((note) => note.level === 'warn') ?? []
 
+  /** Offers Undo, and returns true, if that replaced something the visitor put there. */
+  const replaceInput = (message: string, next: string) => {
+    const before = latestInput.current
+    const theirs = Boolean(before) && before !== SAMPLE
+    setInput(next)
+    if (theirs) showToast(message, { label: 'Undo', run: () => setInput(before) })
+    else dismissToast()
+    return theirs
+  }
+
   const openFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
-    setInput(await file.text())
-    showToast(`Read ${file.name} (${file.size.toLocaleString()} bytes) — it stays on this device`)
+    const message = `Read ${file.name} (${file.size.toLocaleString()} bytes) — it stays on this device`
+    if (!replaceInput(message, await file.text())) showToast(message)
   }
 
   const download = () => {
@@ -98,11 +111,7 @@ export default function JsonTypesTool() {
 
   return (
     <div className="jtypes-app">
-      <ToolHeader brand={<><span className="material-symbols-outlined" aria-hidden>account_tree</span> JSON to types</>} localLabel="local inference">
-        <button type="button" onClick={() => setInput(SAMPLE)} aria-label="Load the sample" title="Sample">
-          <span className="material-symbols-outlined" aria-hidden>auto_fix_high</span>
-        </button>
-      </ToolHeader>
+      <ToolHeader brand={<><span className="material-symbols-outlined" aria-hidden>account_tree</span> JSON to types</>} localLabel="local inference" />
 
       <main id="main-content" className="jtypes-main">
         <p className="jtypes-notice">
@@ -125,13 +134,15 @@ export default function JsonTypesTool() {
                   <span className="material-symbols-outlined" aria-hidden>folder_open</span>
                 </button>
                 <input ref={fileInput} type="file" accept=".json,.jsonl,.ndjson,application/json,text/plain" hidden onChange={(event) => void openFile(event)} />
-                <button type="button" onClick={() => setInput('')} disabled={!input} aria-label="Clear the input" title="Clear">
+                <button type="button" onClick={() => replaceInput('Sample loaded', SAMPLE)} disabled={input === SAMPLE}>Sample</button>
+                <button type="button" onClick={() => replaceInput('Input cleared', '')} disabled={!input} aria-label="Clear" title="Clear">
                   <span className="material-symbols-outlined" aria-hidden>close</span>
                 </button>
               </header>
               <textarea
                 value={input}
-                onChange={(event) => setInput(event.target.value)}
+                onChange={(event) => { dismissToast(); setInput(event.target.value) }}
+                onPaste={(event) => { if (input === SAMPLE) event.currentTarget.select() }}
                 spellCheck={false}
                 autoCapitalize="off"
                 autoComplete="off"

@@ -207,7 +207,7 @@ export default function App() {
   return (
     <div className="app">
       <ToolHeader
-        brand={<><span className="tool-mark-accent">jq</span> playground <span className="badge" title="Real jq compiled to WebAssembly, running locally in your browser">{jq.fatal ? 'wasm failed' : jq.version ? `${jq.version} · wasm` : 'loading wasm…'}</span></>}
+        brand={<><span className="tool-mark-accent">jq</span> <span className="jq-brand-more">playground</span> <span className="badge" title="Real jq compiled to WebAssembly, running locally in your browser">{jq.fatal ? 'wasm failed' : jq.version ? `${jq.version} · wasm` : 'loading wasm…'}</span></>}
       >
         <select
           className="examples-select"
@@ -229,7 +229,10 @@ export default function App() {
         <button onClick={() => setSettingsOpen((v) => !v)} aria-label="Settings" title="Toggle settings panel" className={settingsOpen ? 'settings-on' : ''}>
           <span className="material-symbols-outlined" aria-hidden>{settingsOpen ? 'close' : 'tune'}</span>
         </button>
-        <button onClick={() => setDrawerOpen(true)}><span className="material-symbols-outlined" aria-hidden>menu_book</span> Reference</button>
+        <button onClick={() => setDrawerOpen(true)} aria-label="Reference" title="jq reference">
+          <span className="material-symbols-outlined" aria-hidden>menu_book</span>
+          <span className="jq-btn-label">Reference</span>
+        </button>
         <button onClick={() => void copy(buildCliCommand(filter, options), 'Command')} aria-label="Copy command" title="Copy the equivalent terminal command">
           <span className="material-symbols-outlined" aria-hidden>content_copy</span>
         </button>

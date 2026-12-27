@@ -69,7 +69,7 @@
   gap: var(--sp-1);
 }
 
-.curl-icon-btn { margin-left: auto; }
+.curl-push { margin-left: auto; }
 
 .curl-seg,
 .curl-tabs {
@@ -100,7 +100,9 @@
   font-weight: 600;
 }
 
-.curl-detect { color: var(--muted); font: var(--fs-xs) var(--font-mono); }
+.curl-shell { align-items: center; display: flex; flex: 1; gap: var(--sp-3); min-width: 0; }
+.curl-shell .curl-seg { flex: none; }
+.curl-detect { color: var(--muted); font: var(--fs-xs) var(--font-mono); min-width: 0; }
 
 .curl-pane textarea {
   background: transparent;
@@ -234,6 +236,11 @@
 .curl-table em { color: var(--muted); font-family: var(--font-ui); font-style: normal; }
 
 .curl-muted { color: var(--muted); font-size: var(--fs-md); margin: 0; }
+
+/* The title and buttons stay on one line; the shell goes under them. */
+@media (max-width: 1400px) {
+  .curl-shell { flex-basis: 100%; order: 1; }
+}
 
 @media (max-width: 900px) {
   .curl-app { padding: var(--sp-2) var(--sp-4) var(--sp-4); }
