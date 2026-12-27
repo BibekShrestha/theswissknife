@@ -4,7 +4,7 @@ import { useModalFocus } from './focus'
 import { categories } from './Landing'
 import { tools } from './registry'
 import { Link, navigate } from './router'
-import { toolMatches, useTaglines } from './taglines'
+import { useToolSearch } from './useToolSearch'
 
 interface ToolSidebarProps {
   path: string
@@ -18,7 +18,7 @@ const DRAWER_MEDIA = '(max-width: 960px)'
 export function ToolSidebar({ path, open, onClose }: ToolSidebarProps) {
   const [query, setQuery] = useState('')
   const asideRef = useRef<HTMLElement>(null)
-  const taglines = useTaglines(query)
+  const found = useToolSearch(query)
   useModalFocus(asideRef, open, { onEscape: onClose, media: DRAWER_MEDIA, initial: 'container' })
 
   // Each category keeps its own number while filtering, so "06 PDF" stays 06.
@@ -26,7 +26,7 @@ export function ToolSidebar({ path, open, onClose }: ToolSidebarProps) {
     .map((category, index) => ({
       category,
       number: index + 1,
-      list: tools.filter((tool) => tool.category === category.id && toolMatches(tool, query, taglines, category.name)),
+      list: tools.filter((tool) => tool.category === category.id && found.includes(tool)),
     }))
     .filter(({ list }) => list.length)
 

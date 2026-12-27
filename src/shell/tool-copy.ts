@@ -1,8 +1,8 @@
 /**
- * One-line description per tool, keyed by registry slug. Kept out of
- * registry.ts so the entry chunk stays small: only the palette (lazy) and the
- * landing/sidebar search (loaded on the first keystroke) need these, plus the
- * build's SEO metadata (scripts/tool-meta.ts), which reads this file as text.
+ * One-line description per tool, keyed by registry slug, and below it the
+ * search keywords. Kept out of registry.ts so the entry chunk stays small:
+ * only the search (./search.ts, lazy) needs these, plus the build's SEO
+ * metadata (scripts/tool-meta.ts), which reads the taglines as text.
  *
  * Say only what the tool does — this is the copy users and search engines see.
  */
@@ -39,4 +39,46 @@ export const taglines: Record<string, string> = {
   'json-types': 'Paste JSON samples or JSON Lines and get TypeScript, Zod, JSON Schema, Go or Python types — optional keys, nullables and unions merged from every sample',
   'nepal-coords': 'Convert points between Nepal’s MUTM grid (zones 81°, 84°, 87° E) and GPS latitude/longitude through EPSG:6208 — decimal or DMS, one point or a pasted list exported as CSV',
   'driving-test': 'Practice Nepal’s written driving license exam for Category A & K or B — random 25-question papers weighted like the official one, taken as the real exam or as flashcards that show each answer at once and marked against the 60-mark pass line, or browse all 500 official questions with their answers',
+}
+
+/**
+ * What people type when they want the tool but its name doesn't say it:
+ * comma-separated words and phrases, read by the search (./search.ts) and
+ * never shown. Only what the tool really does (Hash has no MD5). The most
+ * important come first, because earlier words rank higher, and a phrase of
+ * several words lifts the tool for exactly that query.
+ */
+export const keywords: Record<string, string> = {
+  jq: 'json query, json processor, filter json, format json, json formatter, pretty print json, minify json, compact json, json viewer, json to csv, json to tsv',
+  jwt: 'json web token, decode token, bearer token, access token, claims, sign token, verify signature, decoder, generator, hs256, rs256, ps256, es256, eddsa, jwk',
+  ssl: 'certificate, x509, pem, csr, tls, https, cert decoder, certificate checker, expiry, der, crt, private key, public key, ssh key, openssh, rsa, ecdsa, ed25519, fingerprint, san, chain, pkcs8, spki pin, certificate request',
+  hash: 'sha256, checksum, sha1, sha384, sha512, digest, file checksum, verify checksum, sha256sum, hash generator, calculator',
+  regex: 'regexp, regular expression, regex tester, pattern, test regex, match, find and replace, javascript, checker, redos',
+  redact: 'redaction, censor, hide text, mask, black out, anonymise, anonymize, sensitive, personal data, blackout',
+  codec: 'base64, hex, base64 decode, base64 encode, url decode, url encode, urldecode, urlencode, base64url, percent encoding, uri, html entities, html escape, unescape, hexadecimal, text to hex, hex to text, encoder, decoder, utf8',
+  unicode: 'invisible characters, hidden characters, zero width space, emoji, special characters, character code, code point, remove invisible characters, utf8, utf16, homoglyph, bidi, trojan source, normalize, nfc, nfd, nfkc, nfkd, bom, non breaking space',
+  diff: 'compare, compare text, text diff, compare files, compare json, json diff, difference, differences, changes, patch, comparison',
+  markdown: 'md, readme, markdown editor, markdown viewer, markdown to pdf, markdown to html, md to pdf, md to html, latex, katex, math, mermaid, diagram, github flavored, gfm',
+  time: 'timestamp, epoch, epoch converter, unix timestamp, posix, timestamp to date, date to timestamp, milliseconds, seconds, microseconds, nanoseconds, iso 8601, current time, now, ms',
+  cron: 'crontab, cron job, cron expression, schedule, next run, crontab parser, reader, checker',
+  dates: 'timezone, timezone converter, time zone converter, world clock, meeting time, utc, gmt, est, pst, cet, ist, offset, dst, daylight saving, date difference, date calculator, days between dates, add days, duration, business days, working days, subtract',
+  pdf: 'merge pdf, split pdf, compress pdf, sign pdf, password, combine, join, extract pages, remove pages, delete pages, reorder pages, organize, rotate, reduce pdf size, pdf to image, pdf to png, image to pdf, jpg to pdf, png to pdf, pdf to text, extract text, page numbers, watermark, protect, encrypt, lock, unlock, decrypt, signature, fill form, pdf metadata, remove, document',
+  image: 'resize image, crop, compress image, convert image, picture, photo, jpg, jpeg, png, webp, gif, jpg to png, png to jpg, webp to jpg, webp to png, svg to png, avif, bmp, reduce image size, reduce file size, resizer, cropper, compressor, batch, aspect ratio, shrink, optimize',
+  qr: 'barcode, wifi qr, wifi, vcard, contact card, url to qr, link, scan qr, qr reader, read qr, decode qr, maker, logo, sms, email, phone, location, event',
+  exif: 'gps, heic, remove metadata, image metadata, remove exif, strip exif, photo location, remove location, geotag, image, picture, remover, privacy, xmp, iptc, icc, avif, date taken',
+  csv: 'excel, spreadsheet, tsv, table, csv editor, csv to json, csv to markdown, tsv to csv, open csv, comma separated, tab separated, delimiter, cells, rows, columns',
+  'html-table': 'html to csv, html table to csv, html table to json, html table to markdown, web table, website, scrape, tsv, colspan',
+  uuid: 'guid, uuid generator, guid generator, unique id, random id, identifier, generator, validator, decode uuid',
+  convert: 'yaml to json, json to yaml, toml to json, json to toml, yaml to toml, toml to yaml, yml, yaml validator, json validator, validate json, validate yaml, json formatter, yaml formatter, format, beautify, sort keys, config',
+  otp: '2fa, authenticator, google authenticator, mfa, two factor authentication, two step, one time password, verification code, 6 digit code, otpauth, secret, base32, codes, 2fa code generator',
+  sqlite: 'sql, db, database, sqlite3, sql query, run sql, sql editor, sqlite browser, csv to sqlite, json to sqlite, csv to sql, json to sql, json to csv, import csv, query, open db',
+  cidr: 'ip, ip address, ipv4, ipv6, subnet mask, netmask, network, wildcard mask, ip range, range to cidr, ip calculator, subnetting, supernet, summarize, broadcast, hosts, private ip, reverse dns, ptr, split',
+  binary: 'protobuf, protocol buffers, cbor, msgpack, messagepack, decode protobuf, proto, hex viewer, hex dump, deserialize',
+  curl: 'http, http request, curl to python, curl to fetch, curl to javascript, curl to go, python requests, golang, js, copy as curl, headers',
+  kml: 'google earth, autocad, kmz, cad, dxf to kml, kml to dxf, kmz to dxf, dxf to kmz, map, gis, utm, survey, drawing',
+  land: 'ropani, bigha, aana, ana, paisa, dam, kattha, katha, dhur, square feet, sq ft, sqft, square meter, square metre, sqm, acre, hectare, plot area, area calculator, land measurement, google earth, terai',
+  'nepali-date': 'bikram sambat, nepali calendar, bs to ad, ad to bs, calendar, patro, miti, vikram samvat, fiscal year, days between dates, nepal',
+  'json-types': 'typescript, json to typescript, json to ts, zod, json to zod, json schema, json to go, json to python, interface, struct, golang, pydantic, typeddict, generate types, type generator, jsonl',
+  'nepal-coords': 'gps, lat long, lat lon, latitude, longitude, coordinate converter, dms, dms to decimal, decimal degrees, easting, northing, survey, epsg 6208',
+  'driving-test': 'driving licence, driving test, written test, likhit, mock test, practice test, quiz, traffic signs, road signs, motorcycle, bike, scooter, car, questions',
 }

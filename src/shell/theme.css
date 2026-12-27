@@ -897,6 +897,9 @@ code {
   padding: 3px 6px;
 }
 .landing-find button:hover kbd { border-color: var(--border-strong); color: var(--text); }
+/* Keeps its line while empty, so typing doesn't move the page. */
+.landing-find-top { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; margin: var(--sp-2) 0 0; min-height: 1.4em; }
+.landing-find-top strong { color: var(--text); }
 
 .landing-index {
   background: var(--bg);
@@ -924,6 +927,7 @@ code {
   text-decoration: none;
 }
 .landing-index-group > a:hover { background: var(--panel-2); color: var(--text); }
+.landing-index-group > a.top { background: var(--panel-2); box-shadow: inset 2px 0 var(--accent); color: var(--text); }
 .landing-index-group > a::before { background: var(--border-strong); border-radius: 50%; content: ''; flex: 0 0 4px; height: 4px; }
 .landing-index-group > a > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .landing-index-mark { color: var(--muted); font: var(--fs-2xs) var(--font-mono); }

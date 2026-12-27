@@ -2,9 +2,9 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { BladeMark } from './BladeMark'
 import { openPalette, paletteKeyLabel } from './palette'
 import { tools, type ToolMeta } from './registry'
-import { Link } from './router'
-import { toolMatches, useTaglines } from './taglines'
+import { Link, navigate } from './router'
 import { useTheme } from './theme'
+import { loadSearch, useToolSearch } from './useToolSearch'
 
 export interface Category { id: ToolMeta['category']; name: string; short: string }
 
@@ -19,13 +19,12 @@ export const categories: Category[] = [
   { id: 'image', name: 'Images', short: 'IMG' },
 ]
 
-function ToolIndex({ query }: { query: string }) {
-  const taglines = useTaglines(query)
+function ToolIndex({ query, found, top }: { query: string; found: ToolMeta[]; top?: ToolMeta }) {
   const groups = categories
     .map((category) => ({
       category,
       number: categories.indexOf(category) + 1,
-      list: tools.filter((tool) => tool.category === category.id && toolMatches(tool, query, taglines, category.name)),
+      list: tools.filter((tool) => tool.category === category.id && found.includes(tool)),
     }))
     .filter(({ list }) => list.length)
 
@@ -39,7 +38,7 @@ function ToolIndex({ query }: { query: string }) {
             <span>{list.length}</span>
           </div>
           {list.map((tool) => (
-            <Link key={tool.slug} to={`/${tool.slug}`}>
+            <Link key={tool.slug} to={`/${tool.slug}`} className={tool === top ? 'top' : undefined}>
               <span>{tool.name}</span>
               <span className="landing-index-mark">{tool.mark}</span>
             </Link>
@@ -62,7 +61,8 @@ export function Landing() {
   const [theme, toggleTheme] = useTheme()
   const [query, setQuery] = useState('')
   const filterRef = useRef<HTMLInputElement>(null)
-  const indexRef = useRef<HTMLDivElement>(null)
+  const found = useToolSearch(query)
+  const top = query.trim() ? found[0] : undefined
 
   useEffect(() => {
     const focusFilter = (event: KeyboardEvent) => {
@@ -106,18 +106,20 @@ export function Landing() {
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                // Enter opens the first match, the way the palette does.
-                onKeyDown={(event) => { if (event.key === 'Enter') indexRef.current?.querySelector('a')?.click() }}
+                onFocus={() => void loadSearch().catch(() => {})}
+                // Enter opens the best match, the way the palette does; it is named below and marked in the index.
+                onKeyDown={(event) => { if (event.key === 'Enter' && top) navigate(`/${top.slug}`) }}
                 placeholder="Filter tools…"
                 aria-label="Filter tools"
               />
               <button type="button" onClick={openPalette} aria-label="Open the command palette"><kbd>{paletteKeyLabel()}</kbd></button>
             </div>
+            <p className="landing-find-top" role="status">{top && <>Enter opens <strong>{top.name}</strong></>}</p>
           </div>
           <div className="landing-knife-wrap"><Suspense><Knife categories={categories} /></Suspense></div>
         </div>
-        <div ref={indexRef} className="landing-index">
-          <ToolIndex query={query} />
+        <div className="landing-index">
+          <ToolIndex query={query} found={found} top={top} />
         </div>
         <footer className="landing-foot">
           <span>Open source · works offline for tools you've opened</span>

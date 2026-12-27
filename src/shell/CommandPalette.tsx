@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { tools } from './registry'
 import { useModalFocus } from './focus'
 import { navigate } from './router'
-import { paletteKeyLabel, rank, toCommands, type Command } from './palette'
-import { taglines } from './tool-copy'
-
-const ALL = toCommands(tools, taglines)
+import { paletteKeyLabel } from './palette'
+import { commands, rank, type Command } from './search'
 
 interface PaletteProps {
   /** Current route, '' on the landing page — used to mark where you already are. */
@@ -19,7 +16,7 @@ export default function CommandPalette({ path, onClose }: PaletteProps) {
   const listRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
 
-  const results = useMemo(() => rank(ALL, query), [query])
+  const results = useMemo(() => rank(commands, query), [query])
   const index = Math.min(active, Math.max(results.length - 1, 0))
   const selected = results[index]
   const here = `/${path}`
