@@ -185,6 +185,11 @@ describe('the content', () => {
     '[Interface]\nPrivateKey = JBSWY3DP=\nAddress = 10.0.0.2/32',
     'https://me:JBSWY3DP@example.com/',
     'https://example.com/login?access_token=JBSWY3DP',
+    'https://example.com/login?accessToken=JBSWY3DP',
+    'https://example.com/x?api_key=JBSWY3DP',
+    'https://example.com/x?pwd=JBSWY3DP',
+    'Bearer JBSWY3DP0000',
+    'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.JBSWY3DP',
   ])('keeps no secret for the next visit: %s', (secret) => {
     const load = { preset: 'text' as const, fields: { text: secret }, exact: true }
     act(() => root.render(<Generator showToast={() => undefined} dismissToast={() => undefined} load={load} />)) // scanned

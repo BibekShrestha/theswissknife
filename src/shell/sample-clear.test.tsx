@@ -2,12 +2,15 @@
 import { act, type ComponentType } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import BinaryTool from '../tools/binary'
 import CodecTool from '../tools/codec'
 import ConvertTool from '../tools/convert'
 import DiffTool from '../tools/diff'
 import HashTool from '../tools/hash'
 import HtmlTableTool from '../tools/html-table'
+import JsonTypesTool from '../tools/json-types'
 import UnicodeTool from '../tools/unicode'
+import UuidTool from '../tools/uuid'
 import { clearDrafts } from './useDraft'
 
 /** "The same job works the same way in every tool" (AGENTS.md), for the tools that follow it. */
@@ -125,6 +128,82 @@ describe.each(tools)('%s', (_slug, Tool, label, clear) => {
     await open(Tool)
     expect(field().value).toBe('mine')
   })
+})
+
+/** Tools whose input outlives the visit, and what has to be pressed to reach it. */
+const keepers: [slug: string, Tool: ComponentType, field: string, open?: string][] = [
+  ...tools.map(([slug, Tool, field]) => [slug, Tool, field] as (typeof keepers)[number]),
+  ['json-types', JsonTypesTool, 'JSON samples'],
+  ['binary', BinaryTool, 'Bytes as hex or Base64'],
+  ['uuid', UuidTool, 'IDs to inspect', 'Inspect'],
+]
+
+describe.each(keepers)('%s: an input that holds a secret', (_slug, Tool, label, tab) => {
+  const visit = async () => {
+    leave()
+    await open(Tool)
+    if (tab) await click(tab)
+    return host.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)!
+  }
+
+  it('is gone on the next visit, and no older input comes back for it', async () => {
+    const first = (await visit()).value
+    await type(await visit(), 'mine')
+    expect((await visit()).value).toBe('mine')
+    const secret = '{"password": "MADEUP"}'
+    await type(await visit(), secret)
+    const again = await visit()
+    expect(again.value).toBe(first)
+    expect(host.innerHTML).not.toContain('MADEUP')
+  })
+
+  it('is not what a built-in sample is taken for', async () => {
+    await visit()
+    for (const name of ['Sample', 'Protobuf', 'CBOR', 'MessagePack']) {
+      const sample = [...host.querySelectorAll('button')].filter((b) => b.textContent === name).at(-1)
+      if (!sample || sample.disabled) continue
+      await act(async () => sample.click())
+      const loaded = host.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)!.value
+      expect(loaded).not.toBe('')
+      expect((await visit()).value).toBe(loaded)
+    }
+  })
+})
+
+it('codec: keeps no text that decodes to a secret, and no settings meant for it', async () => {
+  const field = () => host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Codec input"]')!
+  await open(CodecTool)
+  const sample = field().value
+  await type(field(), 'password=MADEUP')
+  await click('Use output as input and reverse direction')
+  expect(atob(field().value)).toBe('password=MADEUP')
+  leave()
+  await open(CodecTool)
+  expect(field().value).toBe(sample)
+  expect(button('Encode')!.getAttribute('aria-pressed')).toBe('true')
+})
+
+it('binary: keeps no bytes that hold a secret', async () => {
+  const field = () => host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Bytes as hex or Base64"]')!
+  await open(BinaryTool)
+  const sample = field().value
+  await type(field(), [...'token=MADEUP'].map((c) => c.charCodeAt(0).toString(16)).join(' '))
+  leave()
+  await open(BinaryTool)
+  expect(field().value).toBe(sample)
+})
+
+it('hash: keeps no file that holds a secret', async () => {
+  await open(HashTool)
+  const input = host.querySelector<HTMLInputElement>('input[type="file"]')!
+  const file = new File([], 'id_ed25519')
+  file.arrayBuffer = async () => new TextEncoder().encode('-----BEGIN OPENSSH PRIVATE KEY-----').buffer
+  Object.defineProperty(input, 'files', { value: [file] })
+  await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+  expect(host.textContent).toContain('id_ed25519')
+  leave()
+  await open(HashTool)
+  expect(host.textContent).not.toContain('id_ed25519')
 })
 
 describe.each([

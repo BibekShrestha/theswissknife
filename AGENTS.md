@@ -74,11 +74,15 @@ missing from any of them, including the README table.
   - `useCopy.ts`: `useCopy(showToast)` — clipboard helper with toast feedback.
   - `useDraft.ts`: `useDraft(key, initial, incoming?)` — `useState` that
     survives a visit to another tool; memory only, gone on reload. `incoming`
-    (a share link, a hand-off) wins. Key it by slug; never for secrets. Tests
-    that mount a tool more than once call `clearDrafts()`.
+    (a share link, a hand-off) wins; as a function it changes only what a link
+    carries. Key it `<slug>.<name>`; never for a field made for a secret, and a
+    value that turns out to hold one is dropped (below). Tests that mount a tool more than once call `clearDrafts()`.
     `useFragment(slug, isLink, onLink)` — for drafts that are also the URL
     fragment: a new link wins, an entry reached by Back or Forward
     (`history.state.shown`) never replaces newer edits.
+  - `secret.ts`: `holdsSecret(text)` — does it contain a recognisable secret?
+    `useDraft` already asks for every draft; call it only to keep part of a
+    form (QR).
   - `handoff.ts`: `sendTo(slug, { name, text?, bytes?, type? })` hands one
     payload to another tool and navigates there; that tool calls
     `takeHandoff(slug)` on mount (single use, memory only — never the URL or
@@ -109,9 +113,25 @@ missing from any of them, including the README table.
     everything they changed; editing the input dismisses it, so Undo never
     overwrites newer work. Clear moves the focus to the emptied field: its own
     button is disabled by then.
-  - *Leaving a tool* keeps its input (`useDraft`) until reload. Never kept: OTP
-    seeds, private keys, tokens, passphrases, HMAC keys, cURL commands and the
-    text being redacted.
+  - *Leaving a tool* keeps its input (`useDraft`) in memory until reload. Not
+    kept:
+    - what fields and tools made for secrets hold: OTP, JWT, cURL commands, the
+      text being redacted, the HMAC key, a QR code's Wi-Fi password, and any
+      SSL text that is not all public. These use plain `useState`.
+    - a draft in which `src/shell/secret.ts` recognises a secret, or whose
+      `also` form (Codec's decoded text, Binary's bytes) holds one. It knows
+      formats, not meaning: private keys, OTP links, JWTs, Bearer and Basic
+      credentials, Wi-Fi passwords, logins in URLs, and values assigned to
+      names like password, token, secret or api_key. A password in prose or a
+      bare random string is kept, and so is a file over 64 MiB, unsearched.
+      Every `useDraft` value is searched on leaving, with nothing to switch
+      on; a match drops all drafts under the same `<slug>.`, so neither an
+      older input nor settings for the lost one come back.
+
+    CSV, SQLite, Markdown and jq keep the open document whatever it holds
+    (CSV and SQLite in memory, Markdown and jq in this browser's storage):
+    losing an open file or a long document to a false match is worse. Don't
+    promise more than this in UI copy.
   - *Results* show only for the input that made them.
   - *Errors* go directly under the field: `role="alert"`, `aria-invalid`,
     `aria-describedby`.
@@ -559,8 +579,7 @@ the precache list built by `scripts/sw-manifest.ts`.
   render with `BarcodeDetector` where the browser has one. Only style settings
   are persisted — never content; the form is kept in memory for a visit to
   another tool, without the Wi-Fi password and any field holding a secret
-  (`holdsSecret` in `payload.ts`: OTP and Wi-Fi payloads, private keys, logins
-  and tokens in links). The Scan tab (`#scan`, `scan/`) is a lazy chunk. `scan.worker.ts` runs ZXing-C++ (`zxing-wasm`,
+  (`shell/secret.ts`; the other fields stay). The Scan tab (`#scan`, `scan/`) is a lazy chunk. `scan.worker.ts` runs ZXing-C++ (`zxing-wasm`,
   every code in the image) and, only when it finds nothing, OpenCV's WeChat
   CNN decoder (`qr-scanner-wechat`, ~2.5 MB gz, dynamically imported),
   retried on 1024 and 512 px copies because its detector is scale-sensitive

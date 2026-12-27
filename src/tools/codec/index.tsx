@@ -12,7 +12,7 @@ const SAMPLE = 'The Swiss Knife — local by design ✓'
 export default function CodecTool() {
   const [codec, setCodec] = useDraft<CodecId>('codec.codec', 'base64')
   const [direction, setDirection] = useDraft<CodecDirection>('codec.direction', 'encode')
-  const [input, setInput] = useDraft('codec.input', SAMPLE)
+  const [input, setInput] = useDraft('codec.input', SAMPLE, undefined, (text) => convertCodec(codec, 'decode', text).value)
   // the sample's text after Swap: still not the visitor's own
   const [swapped, setSwapped] = useDraft('codec.swapped', '')
   const { toast, showToast, dismissToast } = useToast()

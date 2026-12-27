@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NumberField } from './NumberField'
 import { Panel } from './panel'
 import { useCopy } from '../../shell/useCopy'
+import { holdsSecret } from '../../shell/secret'
 import { useDraft } from '../../shell/useDraft'
 import type { useToast } from '../../shell/useToast'
 import { BATCH_LIMIT, parseBatch } from './batch'
-import { accessibleLabel, buildPayload, holdsSecret, presets, redactPayload, type Fields, type PresetId } from './payload'
+import { accessibleLabel, buildPayload, presets, redactPayload, type Fields, type PresetId } from './payload'
 import type { Form } from './scan/parse'
 import {
   canvasBlob, capacity, colorWarnings, dataSize, drawCanvas, drawQr, ECC_LEVELS, encodeQr, logoRisk, toSvg, utf8Length,

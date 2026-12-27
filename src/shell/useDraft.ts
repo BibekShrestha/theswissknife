@@ -1,25 +1,43 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { carriesSecret } from './secret'
 
 /**
  * `useState` that outlives a visit to another tool. Held in memory only, like
  * handoff.ts: never in the URL or storage, and gone on reload. For a tool's
- * main input and settings — never for secrets (keys, passwords, OTP seeds),
- * which should not outlast the screen they were typed on.
+ * main input and settings — never for a field made for a secret (a key, a
+ * password, an OTP seed), which should not outlast the screen it was typed on.
+ *
+ * A general input can hold one too. So on leaving, a value in which secret.ts
+ * recognises a secret is dropped, together with the tool's other drafts (the
+ * keys that start with the same `<slug>.`): the tool opens as on a first
+ * visit, not with an older input or with settings meant for the lost one.
  *
  * `incoming` is what the visitor asked for in opening the tool (a share link,
- * a hand-off); it wins over what was left here.
+ * a hand-off); it wins over what was left here. As a function it gets that and
+ * returns it with the link's fields changed. `also` gives another form of the
+ * value to search for a secret, such as the text it decodes to.
  */
 const drafts = new Map<string, unknown>()
 /** Slugs whose state was edited since it last came from a link (or the defaults). */
 const edited = new Set<string>()
 
-export function useDraft<T>(key: string, initial: T | (() => T), incoming?: T) {
+export function useDraft<T>(key: string, initial: T | (() => T), incoming?: T | ((kept: T) => T), also?: (value: T) => unknown) {
   const [value, setValue] = useState<T>(() => {
-    if (incoming !== undefined) return incoming
-    if (drafts.has(key)) return drafts.get(key) as T
-    return typeof initial === 'function' ? (initial as () => T)() : initial
+    const kept = () => (drafts.has(key) ? drafts.get(key) as T : typeof initial === 'function' ? (initial as () => T)() : initial)
+    if (incoming === undefined) return kept()
+    return typeof incoming === 'function' ? (incoming as (kept: T) => T)(kept()) : incoming
   })
   useEffect(() => { drafts.set(key, value) }, [key, value])
+  const latest = useRef({ value, initial, also })
+  latest.current = { value, initial, also }
+  // Searched once, on leaving, rather than at every keystroke.
+  useEffect(() => () => {
+    const { value, initial, also } = latest.current
+    if (value === initial) return // an untouched sample is no secret
+    if (!carriesSecret(value) && !carriesSecret(also?.(value))) return
+    const tool = `${key.split('.')[0]}.`
+    for (const other of [...drafts.keys()]) if (other === key || other.startsWith(tool)) drafts.delete(other)
+  }, [key])
   return [value, setValue] as const
 }
 

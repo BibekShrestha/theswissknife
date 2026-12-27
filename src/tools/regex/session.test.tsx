@@ -194,3 +194,13 @@ it('opens Output for Replace, and drops the sample replacement once its group is
   await choose('replace')
   expect(replacement()).toBe('')
 })
+
+it('keeps no pattern that holds a secret, nor the subject typed for it', async () => {
+  const sample = [pattern().value, subject()]
+  await type('Bearer m4deupm4deup')
+  await reopen()
+  expect([pattern().value, subject()]).toEqual(sample)
+  await type('token=(\\w+)') // looks for one, holds none
+  await reopen()
+  expect(pattern().value).toBe('token=(\\w+)')
+})

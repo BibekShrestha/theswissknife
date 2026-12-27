@@ -39,10 +39,11 @@ interface Decoded {
 const formats: Format[] = ['protobuf', 'cbor', 'msgpack']
 const encodingLabel = { hex: 'hex', base64: 'Base64', base64url: 'Base64URL' }
 const ISSUE_LIMIT = 100
+const SAMPLE: Source = { text: samples.protobuf.hex, encoding: 'auto', format: 'auto', file: null }
 const isSample = (text: string) => formats.some((f) => samples[f].hex === text)
 
 export default function BinaryTool() {
-  const [source, setSource] = useDraft<Source>('binary.source', { text: samples.protobuf.hex, encoding: 'auto', format: 'auto', file: null })
+  const [source, setSource] = useDraft('binary.source', SAMPLE, undefined, ({ file, text, encoding }) => !file && parseInput(text, encoding).bytes)
   const { text, encoding, format, file } = source
   const latestSource = useRef(source) // a file is read while the input can still change
   latestSource.current = source
