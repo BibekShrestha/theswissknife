@@ -330,6 +330,8 @@ describe('leaving the tool', () => {
     await act(async () => button('Clear').click())
     await settle()
     expect(reloadPrompts()).toBe(false)
+    await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)) })
+    expect(document.activeElement).toBe($('textarea'))
     await reopen()
     expect($('[role="grid"]')).toBeNull()
     expect($<HTMLTextAreaElement>('textarea')!.value).toBe('')

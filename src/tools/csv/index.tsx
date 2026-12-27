@@ -91,6 +91,7 @@ export default function CsvTool() {
   const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
   const fileRef = useRef<HTMLInputElement>(null)
+  const sourceRef = useRef<HTMLTextAreaElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
   /**
@@ -273,6 +274,8 @@ export default function CsvTool() {
     if (!confirmDiscard('Clearing')) return
     clearSession()
     report(before, 'Input cleared')
+    // After the render: a text too large to edit had no box until now.
+    requestAnimationFrame(() => sourceRef.current?.focus())
   }
 
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -561,6 +564,7 @@ export default function CsvTool() {
               </p>
             ) : (
               <textarea
+                ref={sourceRef}
                 className="csv-textarea mono"
                 value={text}
                 onChange={(event) => {

@@ -69,6 +69,7 @@ export default function RedactTool() {
   const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
   const sourceRef = useRef<HTMLTextAreaElement>(null)
+  const addRef = useRef<HTMLInputElement>(null)
   const nextId = useRef(0)
   const runnerRef = useRef<MatchRunner | null>(null)
   const picksRef = useRef(picks)
@@ -371,6 +372,7 @@ export default function RedactTool() {
                 }}
               >
                 <input
+                  ref={addRef}
                   type="text"
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
@@ -449,6 +451,7 @@ export default function RedactTool() {
                     className="redact-clear"
                     onClick={() => {
                       setPicks([])
+                      addRef.current?.focus()
                       showToast('Words and patterns cleared', { label: 'Undo', run: () => setPicks(picks) })
                     }}
                   >
@@ -481,7 +484,7 @@ export default function RedactTool() {
               <button onClick={() => replaceText(SAMPLE, 'Sample loaded')} disabled={text === SAMPLE} title="Load a sample to redact">
                 Sample
               </button>
-              <button onClick={() => replaceText('', 'Source cleared')} disabled={!text} aria-label="Clear source" title="Clear source">
+              <button onClick={() => { replaceText('', 'Source cleared'); sourceRef.current?.focus() }} disabled={!text} aria-label="Clear source" title="Clear source">
                 <span className="material-symbols-outlined" aria-hidden>close</span>
               </button>
             </header>

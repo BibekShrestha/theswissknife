@@ -238,6 +238,15 @@ describe('sample, clear and undo', () => {
     expect(button('Undo')).toBeUndefined()
   })
 
+  it('moves the focus to the emptied field after Clear', async () => {
+    await setup('Acme Corp owes 812')
+    await pickTerm('Acme')
+    press('Clear all')
+    expect(document.activeElement).toBe($('input[aria-label="Text or pattern to redact"]'))
+    press('Clear source')
+    expect(document.activeElement).toBe(source())
+  })
+
   it('lets a paste replace the untouched sample, not your own text', async () => {
     await setup('mine')
     const paste = () => {
