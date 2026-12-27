@@ -156,11 +156,11 @@ describe.each(keepers)('%s: an input that holds a secret', (_slug, Tool, label, 
     const first = (await visit()).value
     await type(await visit(), 'mine')
     expect((await visit()).value).toBe('mine')
-    const secret = '{"password": "MADEUP"}'
+    const secret = '{"password": "M4deup9"}'
     await type(await visit(), secret)
     const again = await visit()
     expect(again.value).toBe(first)
-    expect(host.innerHTML).not.toContain('MADEUP')
+    expect(host.innerHTML).not.toContain('M4deup9')
   })
 
   it('is not what a built-in sample is taken for', async () => {
@@ -231,9 +231,9 @@ it('codec: keeps no text that decodes to a secret, and no settings meant for it'
   const field = () => host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Codec input"]')!
   await open(CodecTool)
   const sample = field().value
-  await type(field(), 'password=MADEUP')
+  await type(field(), 'password=M4deup9')
   await click('Use output as input and reverse direction')
-  expect(atob(field().value)).toBe('password=MADEUP')
+  expect(atob(field().value)).toBe('password=M4deup9')
   leave()
   await open(CodecTool)
   expect(field().value).toBe(sample)
@@ -244,7 +244,7 @@ it('binary: keeps no bytes that hold a secret', async () => {
   const field = () => host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Bytes as hex or Base64"]')!
   await open(BinaryTool)
   const sample = field().value
-  await type(field(), [...'token=MADEUP'].map((c) => c.charCodeAt(0).toString(16)).join(' '))
+  await type(field(), [...'token=M4deup9'].map((c) => c.charCodeAt(0).toString(16)).join(' '))
   leave()
   await open(BinaryTool)
   expect(field().value).toBe(sample)
