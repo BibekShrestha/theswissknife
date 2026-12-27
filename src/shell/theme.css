@@ -561,8 +561,12 @@ code {
 .shell-toast {
   bottom: 20px;
   left: 50%;
+  /* left: 50% alone leaves it only half the screen to wrap in. */
+  max-width: min(100vw - 32px, 720px);
+  overflow-wrap: anywhere;
   position: fixed;
   transform: translateX(-50%);
+  width: max-content;
   z-index: 60;
 }
 
@@ -579,11 +583,16 @@ code {
 .shell-toast > button {
   background: none;
   border: 0;
-  color: var(--accent);
+  /* --accent is only 4.15:1 (light) and 4.35:1 (dark) on --panel-2; this is 5.4:1 on both. */
+  color: var(--accent-hover);
   font-weight: 700;
   margin: -8px -12px -8px 4px;
   min-height: 36px;
   padding: 0 12px;
+}
+
+@media (max-width: 620px) {
+  .shell-toast > button { min-height: 40px; }
 }
 
 @keyframes toast-in {

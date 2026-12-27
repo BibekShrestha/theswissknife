@@ -82,6 +82,71 @@ describe('toast', () => {
     act(() => api.dismissToast())
     expect(region().childNodes).toHaveLength(0)
   })
+
+  describe('after its button is used by keyboard', () => {
+    let gone: 'removed' | 'disabled' | false
+    let fields: boolean
+    const Tool = () => (
+      <>
+        <main id="main-content">
+          <input type="file" />
+          <input type="checkbox" />
+          {fields && <><textarea disabled /><textarea readOnly /><textarea id="field" /><input id="other" /></>}
+          {gone !== 'removed' && <button id="before" disabled={gone === 'disabled'}>Before</button>}
+        </main>
+        <Probe />
+      </>
+    )
+    /** Enter on a focused button is a click with no click count. */
+    const undo = (run = () => undefined as void, detail = 0) => {
+      act(() => api.showToast('Input cleared', { label: 'Undo', run }))
+      host.querySelector<HTMLElement>('#before')!.focus()
+      const button = region().querySelector('button')!
+      act(() => button.focus())
+      act(() => { button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail })) })
+      expect(region().childNodes).toHaveLength(0)
+      return document.activeElement!
+    }
+    const rerender = () => root!.render(<StrictMode><Tool /></StrictMode>)
+    beforeEach(() => { gone = false; fields = true; mount(<Tool />) })
+
+    it('returns the focus to where it was', () => {
+      expect(undo().id).toBe('before')
+    })
+
+    it.each(['removed', 'disabled'] as const)('goes to the main field when that is %s', (how) => {
+      expect(undo(() => { gone = how; rerender() }).id).toBe('field')
+    })
+
+    it('goes to the main field when that is removed later, by a worker’s answer', () => {
+      expect(undo().id).toBe('before')
+      gone = 'removed'
+      act(rerender)
+      expect(document.activeElement!.id).toBe('field')
+    })
+
+    it('does not take the focus back once the user has left', () => {
+      undo()
+      act(() => (document.activeElement as HTMLElement).blur())
+      act(rerender)
+      expect(document.activeElement).toBe(document.body)
+      gone = 'removed'
+      act(rerender)
+      expect(document.activeElement).toBe(document.body)
+    })
+
+    it('goes to the content of a tool with no field', () => {
+      expect(undo(() => { gone = 'removed'; fields = false; rerender() }).id).toBe('main-content')
+    })
+
+    it('leaves the focus where the action put it', () => {
+      expect(undo(() => host.querySelector<HTMLElement>('#other')!.focus()).id).toBe('other')
+    })
+
+    it('focuses nothing after a tap, which would open the keyboard', () => {
+      expect(undo(undefined, 1)).toBe(document.body)
+    })
+  })
 })
 
 describe('useDraft', () => {
