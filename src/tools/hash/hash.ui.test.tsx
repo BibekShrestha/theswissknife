@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearDrafts } from '../../shell/useDraft'
 import HashTool from './index'
 import { digest, toHex, utf8 } from './hash'
 
@@ -15,6 +16,8 @@ window.matchMedia ??= ((media: string) => ({
 
 let root: Root | null = null
 let host: HTMLDivElement | null = null
+
+beforeEach(clearDrafts)
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -80,5 +83,60 @@ describe('a checksum this tool cannot compare', () => {
     await type(field, 'ab'.repeat(32))
     expect(note.textContent).toBe('No match against any digest below.')
     expect(note.className).toContain('is-none')
+  })
+})
+
+describe('what survives', () => {
+  const open = async () => {
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    await act(async () => root!.render(<HashTool />))
+    await settle()
+  }
+  const field = (label: string) => host!.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!
+  const click = (name: string) => act(async () => {
+    [...host!.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name)!.click()
+  })
+  const pick = async (name: string, text: string) => {
+    const input = host!.querySelector<HTMLInputElement>('input[type=file]')!
+    const bytes = utf8(text)
+    Object.defineProperty(input, 'files', { configurable: true, value: [{ name, size: bytes.length, arrayBuffer: async () => bytes.buffer }] })
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+    await settle()
+  }
+
+  it('keeps the checksum and settings over a visit elsewhere, never the HMAC key', async () => {
+    await open()
+    await type(field('HMAC key'), 'top secret')
+    await type(field('Expected checksum'), 'abcd')
+    await click('Base64')
+    act(() => root!.unmount())
+    host!.remove()
+    await open()
+    expect(field('HMAC key').value).toBe('')
+    expect(field('Expected checksum').value).toBe('abcd')
+    expect(host!.innerHTML).not.toContain('top secret')
+  })
+
+  it('brings back both the file and the text under it after Clear', async () => {
+    await open()
+    await type(field('Text to hash'), 'mine')
+    await pick('a.bin', 'abc')
+    expect(host!.querySelector('.hash-file')!.textContent).toContain('a.bin')
+    await click('Clear')
+    expect(field('Text to hash').value).toBe('')
+    await click('Undo')
+    expect(host!.querySelector('.hash-file')!.textContent).toContain('a.bin')
+    await click('Back to text')
+    expect(field('Text to hash').value).toBe('mine')
+  })
+
+  it('drops the Undo when a file is opened', async () => {
+    await open()
+    await type(field('Text to hash'), 'mine')
+    await click('Clear')
+    await pick('a.bin', 'abc')
+    expect(host!.querySelector('.shell-toast')!.textContent).toBe('')
   })
 })
