@@ -394,6 +394,8 @@ code {
   border-radius: var(--radius-xs);
   padding: 2px 6px;
 }
+.palette-note { color: var(--muted); font-size: 12px; margin: 0; padding: 0 16px; }
+.palette-note:not(:empty) { padding-top: 10px; }
 .palette-list {
   max-height: min(50vh, 400px);
   overflow-y: auto;
@@ -559,8 +561,12 @@ code {
 .shell-toast {
   bottom: 20px;
   left: 50%;
+  /* left: 50% alone leaves it only half the screen to wrap in. */
+  max-width: min(100vw - 32px, 720px);
+  overflow-wrap: anywhere;
   position: fixed;
   transform: translateX(-50%);
+  width: max-content;
   z-index: 60;
 }
 
@@ -577,11 +583,16 @@ code {
 .shell-toast > button {
   background: none;
   border: 0;
-  color: var(--accent);
+  /* --accent is only 4.15:1 (light) and 4.35:1 (dark) on --panel-2; this is 5.4:1 on both. */
+  color: var(--accent-hover);
   font-weight: 700;
   margin: -8px -12px -8px 4px;
   min-height: 36px;
   padding: 0 12px;
+}
+
+@media (max-width: 620px) {
+  .shell-toast > button { min-height: 40px; }
 }
 
 @keyframes toast-in {
@@ -921,6 +932,9 @@ code {
   padding: 3px 6px;
 }
 .landing-find button:hover kbd { border-color: var(--border-strong); color: var(--text); }
+/* Keeps its line while empty, so typing doesn't move the page. */
+.landing-find-top { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; margin: var(--sp-2) 0 0; min-height: 1.4em; }
+.landing-find-top strong { color: var(--text); }
 
 .landing-index {
   background: var(--bg);
@@ -948,6 +962,7 @@ code {
   text-decoration: none;
 }
 .landing-index-group > a:hover { background: var(--panel-2); color: var(--text); }
+.landing-index-group > a.top { background: var(--panel-2); box-shadow: inset 2px 0 var(--accent); color: var(--text); }
 .landing-index-group > a::before { background: var(--border-strong); border-radius: 50%; content: ''; flex: 0 0 4px; height: 4px; }
 .landing-index-group > a > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .landing-index-mark { color: var(--muted); font: var(--fs-2xs) var(--font-mono); }
@@ -1149,6 +1164,7 @@ code {
 .tool-sidebar-list section > a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool-sidebar-list section > a.active { background: var(--panel-2); color: var(--text); font-weight: 600; }
 .tool-sidebar-list section > a.active i { background: var(--accent); }
+.tool-sidebar-note { color: var(--muted); font-size: 12px; margin: 0; padding: 8px; }
 .tool-sidebar-empty { color: var(--muted); font-size: 12px; padding: 24px 8px; text-align: center; }
 
 .tool-sidebar-foot { align-items: center; border-top: 1px solid var(--border); display: flex; gap: 8px; justify-content: space-between; padding: 10px 12px; }

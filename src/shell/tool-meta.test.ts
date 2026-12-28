@@ -17,7 +17,7 @@ import { cspProblems, inlineScripts } from '../../scripts/csp-hash.mjs'
 import registrySource from './registry.ts?raw'
 import copySource from './tool-copy.ts?raw'
 import { tools } from './registry'
-import { taglines } from './tool-copy'
+import { keywords, taglines } from './tool-copy'
 
 const ORIGIN = 'https://theswissknife.com'
 const meta = parseToolMeta(registrySource, copySource)
@@ -37,6 +37,11 @@ describe('parseToolMeta', () => {
 
   it('has exactly one tagline per registered tool', () => {
     expect(Object.keys(taglines).sort()).toEqual(tools.map((t) => t.slug).sort())
+  })
+
+  it('has search keywords for every registered tool, and no other', () => {
+    expect(Object.keys(keywords).sort()).toEqual(tools.map((t) => t.slug).sort())
+    expect(Object.entries(keywords).filter(([, words]) => !words.trim())).toEqual([])
   })
 
   it('ignores the ToolMeta interface declaration', () => {

@@ -99,6 +99,13 @@ describe('the canonical link', () => {
   })
 })
 
+describe('the 404 page', () => {
+  it('suggests what the search would find', async () => {
+    await act(async () => navigate('/merge-pdf'))
+    await vi.waitFor(() => expect(document.querySelector('.shell-notfound-suggest a')?.getAttribute('href')).toBe('/pdf'))
+  })
+})
+
 describe('the landing tool index filter', () => {
   it('matches category headings by name and keeps their numbers', async () => {
     const input = document.querySelector<HTMLInputElement>('.landing-find input')!
@@ -107,11 +114,11 @@ describe('the landing tool index filter', () => {
       setValue.call(input, 'images')
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    // Taglines load lazily and may add tools from other categories whose
-    // tagline mentions images; the category match and its number must hold either way.
+    // The copy loads lazily and may add tools from other categories that work
+    // with images (PDF Buddy, TOTP); the category match and its number must hold either way.
     const headings = [...document.querySelectorAll('.landing-index-heading')].map((h) => h.textContent)
     expect(headings).toContainEqual(expect.stringMatching(/^07Images\d+$/))
-    expect(headings).not.toContainEqual(expect.stringMatching(/^0[1-6](Data|Text|Docs|Time|PDF)/))
+    expect(headings).not.toContainEqual(expect.stringMatching(/^0[1-6](Data|Text|Docs|Time)/))
   })
 })
 
