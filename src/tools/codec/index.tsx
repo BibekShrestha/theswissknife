@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
+import { useDraft } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import { codecs, convertCodec, utf8ByteLength, type CodecDirection, type CodecId } from './codec'
 import './codec.css'
@@ -9,18 +10,30 @@ import './codec.css'
 const SAMPLE = 'The Swiss Knife — local by design ✓'
 
 export default function CodecTool() {
-  const [codec, setCodec] = useState<CodecId>('base64')
-  const [direction, setDirection] = useState<CodecDirection>('encode')
-  const [input, setInput] = useState(SAMPLE)
-  const { toast, showToast } = useToast()
+  const [codec, setCodec] = useDraft<CodecId>('codec.codec', 'base64')
+  const [direction, setDirection] = useDraft<CodecDirection>('codec.direction', 'encode')
+  const [input, setInput] = useDraft('codec.input', SAMPLE)
+  // the sample's text after Swap: still not the visitor's own
+  const [swapped, setSwapped] = useDraft('codec.swapped', '')
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
   const result = useMemo(() => convertCodec(codec, direction, input), [codec, direction, input])
   const selected = codecs.find((item) => item.id === codec)!
 
+  const untouched = input === SAMPLE || input === swapped
+
   const swap = () => {
     if (result.error) return
+    dismissToast()
+    if (untouched) setSwapped(result.value)
     setInput(result.value)
     setDirection((value) => value === 'encode' ? 'decode' : 'encode')
+  }
+
+  const replaceInput = (message: string, next: string) => {
+    setInput(next)
+    if (input && !untouched) showToast(message, { label: 'Undo', run: () => setInput(input) })
+    else dismissToast()
   }
 
   return (
@@ -28,9 +41,7 @@ export default function CodecTool() {
       <ToolHeader
         brand={<><span className="material-symbols-outlined" aria-hidden>swap_horiz</span> Codec studio</>}
         localLabel="local text conversion"
-      >
-        <button onClick={() => setInput(SAMPLE)} aria-label="Reset to sample" title="Reset to sample text"><span className="material-symbols-outlined" aria-hidden>auto_fix_high</span></button>
-      </ToolHeader>
+      />
 
       <main id="main-content" className="codec-main">
         <section className="codec-controls" aria-label="Codec settings">
@@ -52,9 +63,10 @@ export default function CodecTool() {
             <header>
               <div><span className="codec-step">01</span><strong>Input</strong></div>
               <span>{input.length.toLocaleString()} chars · {utf8ByteLength(input).toLocaleString()} B</span>
-              <button onClick={() => setInput('')} disabled={!input} aria-label="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
+              <button onClick={() => replaceInput('Sample loaded', SAMPLE)} disabled={input === SAMPLE}>Sample</button>
+              <button onClick={() => replaceInput('Input cleared', '')} disabled={!input} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
             </header>
-            <textarea value={input} onChange={(event) => setInput(event.target.value)} spellCheck={false} aria-label="Codec input" placeholder="Paste text here" />
+            <textarea value={input} onChange={(event) => { dismissToast(); setInput(event.target.value) }} onPaste={(event) => { if (untouched) event.currentTarget.select() }} spellCheck={false} aria-label="Codec input" placeholder="Paste text here" />
           </article>
 
           <button className="codec-swap" onClick={swap} disabled={Boolean(result.error)} aria-label="Use output as input and reverse direction"><span className="material-symbols-outlined" aria-hidden>swap_horiz</span></button>

@@ -183,6 +183,10 @@ function buildTable(table: Element, index: number, opts: ExtractOptions): Extrac
   }
 }
 
+/** How many tables a stretch of HTML opens, so a paste after it knows its own number. */
+export const countTables = (html: string) =>
+  new DOMParser().parseFromString(html, 'text/html').querySelectorAll('table').length
+
 export function extractTables(html: string, opts: ExtractOptions): ExtractedTable[] {
   if (!html.trim()) return []
   const doc = new DOMParser().parseFromString(html, 'text/html')

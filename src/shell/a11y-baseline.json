@@ -1,7 +1,7 @@
 {
   "$comment": "Icon spans without aria-hidden that predate the guard in a11y.test.ts. Counts may only go down — fix them (PR H) and lower the number.",
   "unhiddenIcons": {
-    "src/tools/convert/index.tsx": 5,
+    "src/tools/convert/index.tsx": 3,
     "src/tools/jq/components/OptionsPanel.tsx": 5,
     "src/tools/qr/scan/Scanner.tsx": 1
   }
