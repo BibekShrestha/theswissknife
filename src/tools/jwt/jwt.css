@@ -470,3 +470,11 @@
     min-height: 160px;
   }
 }
+
+/* theme.css sizes fields at 16px on phones; the coloured text under them has to match. */
+@media (max-width: 620px) {
+  .jwt-token-color,
+  .jwt-json-color {
+    font-size: 16px;
+  }
+}

@@ -184,6 +184,21 @@ textarea {
   font: inherit;
 }
 
+/*
+ * Phones: iOS Safari zooms the page into any field under 16px. Tools set their
+ * own smaller sizes and load later, hence !important; one that wants a larger
+ * field on a phone sets --field-fs on it. CodeMirror is sized as a whole, so
+ * its gutter stays in line with the text.
+ */
+@media (max-width: 620px) {
+  input,
+  select,
+  textarea,
+  .cm-editor {
+    font-size: var(--field-fs, 16px) !important;
+  }
+}
+
 button,
 select,
 input[type='text'],
@@ -563,6 +578,16 @@ code {
   padding: 8px 18px;
   font-size: 13px;
   animation: toast-in 0.15s ease;
+}
+
+.shell-toast > button {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font-weight: 700;
+  margin: -8px -12px -8px 4px;
+  min-height: 36px;
+  padding: 0 12px;
 }
 
 @keyframes toast-in {
