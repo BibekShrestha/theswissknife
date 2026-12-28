@@ -1,7 +1,7 @@
 /**
  * The URL fragment, readable like the land tool's: `#d=2082-07-08` for the
  * converter, `#t=math&a=…&b=…&s=…&o=add&n=90&u=days` for date math. Dates
- * travel as BS; anything that does not read back falls to the defaults.
+ * travel as BS; anything that does not read back leaves what was there.
  */
 
 import { bsToDay, dayToBs, FIRST_DAY, inRange, isoDate, LAST_DAY } from './calendar'
@@ -37,11 +37,11 @@ function readDay(text: string | null): number | null {
 
 const bsText = (n: number) => (inRange(n) ? isoDate(dayToBs(n)!) : '')
 
-export function readFragment(hash: string, today: number): State {
-  const state = defaults(today)
+/** `state` fills in what the fragment doesn't carry, such as the other tab. */
+export function readFragment(hash: string, state: State): State {
   let params: URLSearchParams
   try { params = new URLSearchParams(hash.replace(/^#/, '')) } catch { return state }
-  if (params.has('d')) return { ...state, date: readDay(params.get('d')) ?? state.date }
+  if (params.has('d')) return { ...state, tab: 'convert', date: readDay(params.get('d')) ?? state.date }
   if (params.get('t') !== 'math') return state
   const unit = params.get('u') as Unit
   const amount = params.get('n') ?? ''
@@ -51,7 +51,7 @@ export function readFragment(hash: string, today: number): State {
     from: readDay(params.get('a')) ?? state.from,
     to: readDay(params.get('b')) ?? state.to,
     base: readDay(params.get('s')) ?? state.base,
-    op: params.get('o') === 'sub' ? 'sub' : 'add',
+    op: params.get('o') === 'sub' ? 'sub' : params.get('o') === 'add' ? 'add' : state.op,
     amount: /^\d{1,6}$/.test(amount) ? amount : state.amount,
     unit: UNITS.includes(unit) ? unit : state.unit,
   }

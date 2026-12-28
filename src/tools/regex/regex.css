@@ -218,6 +218,30 @@
   color: var(--muted);
 }
 
+.regex-text-btn {
+  min-height: 28px;
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.regex-pane-header > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.regex-pane-header > button {
+  flex: none;
+}
+
+@media (max-width: 760px) {
+  .regex-pane-header > button {
+    min-height: 40px;
+    min-width: 40px;
+  }
+}
+
 .regex-icon-btn .material-symbols-outlined {
   font-size: 18px;
 }

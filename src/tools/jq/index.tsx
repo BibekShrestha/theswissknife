@@ -326,6 +326,9 @@ export default function App() {
             className="io-area"
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onPaste={(e) => {
+              if (examples.some((ex) => ex.input === input)) e.currentTarget.select()
+            }}
             placeholder={options.rawInput ? 'raw text, one line per input' : '{"paste": "JSON here"} — multiple documents allowed'}
             spellCheck={false}
           />

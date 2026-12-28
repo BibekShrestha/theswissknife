@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
-import { useDraft } from '../../shell/useDraft'
+import { useDraft, useFragment } from '../../shell/useDraft'
 import { Toast } from '../../shell/Toast'
 import { useToast } from '../../shell/useToast'
 import { DAY_NAMES, describeCron, describeField } from './describe'
@@ -51,14 +51,18 @@ function relative(ms: number, now: number): string {
 }
 
 /** The expression a link carries, if any. */
-function readHash(): string | undefined {
-  const match = /^#e=(.*)$/.exec(window.location.hash)
+function readHash(hash: string): string | undefined {
+  const match = /^#e=(.*)$/.exec(hash)
   if (!match) return undefined
   try { return decodeURIComponent(match[1]) } catch { return undefined }
 }
 
 export default function CronTool() {
-  const [expr, setExpr] = useDraft('cron.expr', EXAMPLES[0][0], readHash())
+  const { linked, show } = useFragment('cron', (hash) => readHash(hash) !== undefined, (hash) => {
+    dismissToast()
+    setExpr(readHash(hash)!)
+  })
+  const [expr, setExpr] = useDraft('cron.expr', EXAMPLES[0][0], linked && readHash(linked))
   const [zone, setZone] = useDraft('cron.zone', localZone)
   const [count, setCount] = useDraft('cron.count', 10)
   const [now, setNow] = useState(() => Date.now())
@@ -70,21 +74,7 @@ export default function CronTool() {
     return () => window.clearInterval(id)
   }, [])
 
-  useEffect(() => {
-    const onHash = () => {
-      const linked = readHash()
-      if (linked === undefined) return
-      dismissToast()
-      setExpr(linked)
-    }
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
-  }, [dismissToast, setExpr])
-
-  useEffect(() => {
-    const hash = `#e=${encodeURIComponent(expr)}`
-    if (window.location.hash !== hash) window.history.replaceState(window.history.state, '', hash)
-  }, [expr])
+  useEffect(() => show(`#e=${encodeURIComponent(expr)}`), [show, expr])
 
   const pickExample = (value: string) => {
     setExpr(value)

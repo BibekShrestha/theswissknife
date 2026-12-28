@@ -6,6 +6,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearDrafts } from '../../shell/useDraft'
 import { evaluateJavascript } from './javascript'
 import type { LabState } from './share'
 
@@ -44,6 +45,7 @@ const type = async (value: string) => {
 }
 
 beforeEach(() => {
+  clearDrafts()
   link.state = null
   window.matchMedia ??= (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never
   host = document.createElement('div')

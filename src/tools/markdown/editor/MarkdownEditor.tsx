@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
-import { EditorState } from '@codemirror/state'
+import { Annotation, EditorState } from '@codemirror/state'
 import { EditorView, keymap, placeholder as cmPlaceholder } from '@codemirror/view'
 import { tags as t } from '@lezer/highlight'
 
@@ -15,6 +15,9 @@ export interface MarkdownEditorHandle {
 
 interface Props {
   value: string
+  /** While this is still the whole document, a paste replaces it. */
+  sample: string
+  /** Called for the user's edits, not for a `value` set from outside. */
   onChange: (value: string) => void
   onScroll: () => void
   /** `at`: the document position under the drop, when there is one. */
@@ -47,11 +50,14 @@ const chrome = EditorView.theme({
   '.cm-placeholder': { color: 'var(--muted)' },
 })
 
-export default function MarkdownEditor({ value, onChange, onScroll, onDropFiles, ref }: Props) {
+/** The document was set from the `value` prop. */
+const fromValue = Annotation.define<boolean>()
+
+export default function MarkdownEditor({ value, sample, onChange, onScroll, onDropFiles, ref }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
-  const handlers = useRef({ onChange, onScroll, onDropFiles })
-  handlers.current = { onChange, onScroll, onDropFiles }
+  const handlers = useRef({ value, onChange, onScroll, onDropFiles })
+  handlers.current = { value, onChange, onScroll, onDropFiles }
 
   useImperativeHandle(ref, () => ({
     scroller: () => viewRef.current?.scrollDOM ?? null,
@@ -79,9 +85,17 @@ export default function MarkdownEditor({ value, onChange, onScroll, onDropFiles,
           keymap.of([...historyKeymap, ...defaultKeymap, indentWithTab]),
           chrome,
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) handlers.current.onChange(update.state.doc.toString())
+            if (!update.docChanged) return
+            const text = update.state.doc.toString()
+            // `value` lags behind quick typing, so only a change from outside is held against it.
+            const outside = update.transactions.some((tr) => tr.annotation(fromValue))
+            if (!outside || text !== handlers.current.value) handlers.current.onChange(text)
           }),
           EditorView.domEventHandlers({
+            paste: (_, view) => {
+              if (view.state.doc.toString() === sample) view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } })
+              return false
+            },
             scroll: () => handlers.current.onScroll(),
             drop: (event, view) => {
               const files = [...event.dataTransfer?.files ?? []]
@@ -106,7 +120,7 @@ export default function MarkdownEditor({ value, onChange, onScroll, onDropFiles,
   useEffect(() => {
     const view = viewRef.current
     if (view && value !== view.state.doc.toString()) {
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } })
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value }, annotations: fromValue.of(true) })
     }
   }, [value])
 

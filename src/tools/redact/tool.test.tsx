@@ -201,3 +201,70 @@ describe('redact tool', () => {
     expect(document.activeElement).toBe(opener)
   })
 })
+
+describe('sample, clear and undo', () => {
+  const source = () => $<HTMLTextAreaElement>('textarea[aria-label="Source text"]')
+  const press = (name: string) => act(() => button(name).click())
+
+  it('undoes Sample and Clear, until the text is edited', async () => {
+    await setup('mine')
+    press('Sample')
+    expect(source().value).toContain('Incident 4821')
+    expect(button('Sample').disabled).toBe(true)
+    press('Undo')
+    expect(source().value).toBe('mine')
+    press('Clear source')
+    expect($('.shell-toast').textContent).toContain('Source cleared')
+    type(source(), 'newer')
+    expect(button('Undo')).toBeUndefined()
+  })
+
+  it('offers no Undo for an untouched sample', async () => {
+    await setup('')
+    press('Sample')
+    press('Clear source')
+    expect(button('Undo')).toBeUndefined()
+  })
+
+  it('brings back the words and patterns after Clear all', async () => {
+    await setup('Acme Corp owes 812')
+    await pickTerm('Acme')
+    press('Clear all')
+    press('Undo')
+    await settle()
+    expect(output()).toBe('████ Corp owes 812')
+    press('Clear all')
+    await pickTerm('Corp')
+    expect(button('Undo')).toBeUndefined()
+  })
+
+  it('moves the focus to the emptied field after Clear', async () => {
+    await setup('Acme Corp owes 812')
+    await pickTerm('Acme')
+    press('Clear all')
+    expect(document.activeElement).toBe($('input[aria-label="Text or pattern to redact"]'))
+    press('Clear source')
+    expect(document.activeElement).toBe(source())
+  })
+
+  it('lets a paste replace the untouched sample, not your own text', async () => {
+    await setup('mine')
+    const paste = () => {
+      source().setSelectionRange(0, 0)
+      act(() => { source().dispatchEvent(new Event('paste', { bubbles: true, cancelable: true })) })
+      return source().selectionEnd
+    }
+    expect(paste()).toBe(0)
+    press('Sample')
+    expect(paste()).toBe(source().value.length)
+  })
+
+  it('never keeps the text for the next visit', async () => {
+    await setup('secret')
+    act(() => root.unmount())
+    root = createRoot(host)
+    act(() => root.render(<RedactTool />))
+    await settle()
+    expect(source().value).toBe('')
+  })
+})

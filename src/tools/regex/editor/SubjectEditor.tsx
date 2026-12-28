@@ -12,7 +12,7 @@
 
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { EditorSelection, EditorState, StateEffect, StateField, type Range } from '@codemirror/state'
+import { Annotation, EditorSelection, EditorState, StateEffect, StateField, type Range } from '@codemirror/state'
 import {
   Decoration,
   EditorView,
@@ -28,11 +28,15 @@ import { rangesIn, type HighlightRange } from '../highlight'
 import type { MatchSpan } from '../types'
 
 export interface SubjectEditorHandle {
+  focus(): void
   select(from: number, to: number): void
 }
 
 interface Props {
   value: string
+  /** While this is still the whole text, a paste replaces it. */
+  sample: string
+  /** Called for the user's edits, not for a `value` set from outside. */
   onChange: (value: string) => void
   /** Ranges for the current text, or null while the worker is catching up. */
   ranges: HighlightRange[] | null
@@ -180,13 +184,17 @@ const chrome = EditorView.theme({
   '.cm-tooltip': { border: '1px solid var(--border-strong)', backgroundColor: 'var(--raised)', color: 'var(--text)', borderRadius: 'var(--radius-sm)' },
 })
 
-export default function SubjectEditor({ value, onChange, ranges, matches, onCursor, ref }: Props) {
+/** The document was set from the `value` prop. */
+const fromValue = Annotation.define<boolean>()
+
+export default function SubjectEditor({ value, sample, onChange, ranges, matches, onCursor, ref }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
-  const handlers = useRef({ onChange, onCursor })
-  handlers.current = { onChange, onCursor }
+  const handlers = useRef({ value, onChange, onCursor })
+  handlers.current = { value, onChange, onCursor }
 
   useImperativeHandle(ref, () => ({
+    focus: () => viewRef.current?.focus(),
     select(from, to) {
       const view = viewRef.current
       if (!view) return
@@ -214,8 +222,19 @@ export default function SubjectEditor({ value, onChange, ranges, matches, onCurs
           matchTooltip,
           chrome,
           EditorView.contentAttributes.of({ 'aria-label': 'Test subject', spellcheck: 'false' }),
+          EditorView.domEventHandlers({
+            paste(_, view) {
+              if (view.state.doc.toString() === sample) view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } })
+              return false
+            },
+          }),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) handlers.current.onChange(update.state.doc.toString())
+            if (update.docChanged) {
+              const text = update.state.doc.toString()
+              // `value` lags behind quick typing, so only a change from outside is held against it.
+              const outside = update.transactions.some((tr) => tr.annotation(fromValue))
+              if (!outside || text !== handlers.current.value) handlers.current.onChange(text)
+            }
             if (update.selectionSet || update.docChanged) handlers.current.onCursor(update.state.selection.main.head)
           }),
         ],
@@ -233,7 +252,7 @@ export default function SubjectEditor({ value, onChange, ranges, matches, onCurs
   useEffect(() => {
     const view = viewRef.current
     if (view && value !== view.state.doc.toString()) {
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } })
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value }, annotations: fromValue.of(true) })
     }
   }, [value])
 

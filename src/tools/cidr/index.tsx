@@ -1,7 +1,7 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
-import { useDraft } from '../../shell/useDraft'
+import { useDraft, useFragment } from '../../shell/useDraft'
 import { Toast } from '../../shell/Toast'
 import { useToast } from '../../shell/useToast'
 import {
@@ -9,7 +9,7 @@ import {
   parseCount, planSplitByCount, planSplitByPrefix, rangeOfAny, rangeToCidrs, sizeOf, subnetAt, subnetPage, summarise, toNet,
 } from './cidr'
 import { type Addr, type Family, binaryGroups, bitsOf, expandIPv6, formatAddr, formatIPv4, labelBits, reverseName, reverseZone } from './ip'
-import { DEFAULTS, type State, type Tab, readFragment, writeFragment } from './share'
+import { DEFAULTS, LIST_MAX, type State, type Tab, readFragment, writeFragment } from './share'
 import { blocksWithin, classify, embedded, summaryTag } from './special'
 import './cidr.css'
 
@@ -48,10 +48,15 @@ const rangeText = (range: Range) => `${addrText(range.family, range.start)} – 
 const plural = (n: bigint | number, one: string, many = `${one}s`) => (n === 1n || n === 1 ? one : many)
 
 export default function CidrTool() {
+  const { linked, show } = useFragment('cidr', (hash) => hash.startsWith('#t='), (hash) => {
+    const next = readFragment(hash, state)
+    // Back can't bring a list back that was too long for its address.
+    if (next.entries !== state.entries && state.entries.length > LIST_MAX) showToast('Link opened', { label: 'Undo', run: () => setState(state) })
+    else if (writeFragment({ ...state, tab: next.tab }).hash !== writeFragment(next).hash) dismissToast()
+    setState(next)
+  })
   // A link carries one tab, so it is read over the draft: the other tabs keep theirs.
-  const [draft, setDraft] = useDraft<State>('cidr', DEFAULTS)
-  const [state, setState] = useState<State>(() => readFragment(window.location.hash, draft))
-  useEffect(() => setDraft(state), [state, setDraft])
+  const [state, setState] = useDraft<State>('cidr', DEFAULTS, linked === undefined ? undefined : (kept) => readFragment(linked, kept))
   const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
   const set: SetField = (key, value, replacing) => {
@@ -61,26 +66,13 @@ export default function CidrTool() {
     else dismissToast()
   }
 
-  useEffect(() => {
-    const onHash = () => {
-      const { hash } = window.location
-      if (!hash.startsWith('#t=')) return
-      dismissToast()
-      setState((prev) => readFragment(hash, prev))
-    }
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
-  }, [dismissToast])
-
   // At phone widths the tab strip scrolls on its own; keep the open tab in view.
   useEffect(() => {
     document.getElementById(`cidr-tab-${state.tab}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [state.tab])
 
   const fragment = useMemo(() => writeFragment(state), [state])
-  useEffect(() => {
-    if (window.location.hash !== fragment.hash) window.history.replaceState(window.history.state, '', fragment.hash)
-  }, [fragment])
+  useEffect(() => show(fragment.hash, fragment.omitted ? state.entries : ''), [show, fragment, state.entries])
 
   const copyLink = () => {
     void copy(window.location.href, 'Link')
@@ -446,6 +438,7 @@ export function Split({ state, set, copy }: { state: State; set: SetField; copy:
 }
 
 export function Summarise({ value, onChange, copy }: { value: string; onChange: OnChange; copy: Copy }) {
+  const listRef = useRef<HTMLTextAreaElement>(null)
   const result = useMemo(() => summarise(value), [value])
   const output = result.output.map(formatNet).join('\n')
   const id = useId()
@@ -457,11 +450,11 @@ export function Summarise({ value, onChange, copy }: { value: string; onChange: 
           <header className="cidr-table-head">
             <h2><label htmlFor={id}>CIDRs, addresses or ranges</label></h2>
             <button type="button" onClick={() => onChange(DEFAULTS.entries, 'Sample loaded')} disabled={value === DEFAULTS.entries}>Sample</button>
-            <button type="button" onClick={() => onChange('', 'Input cleared')} disabled={!value} aria-label="Clear" title="Clear">
+            <button type="button" onClick={() => { onChange('', 'Input cleared'); listRef.current?.focus() }} disabled={!value} aria-label="Clear" title="Clear">
               <span className="material-symbols-outlined" aria-hidden>close</span>
             </button>
           </header>
-          <textarea id={id} value={value} onChange={(event) => onChange(event.target.value)} onPaste={(event) => { if (value === DEFAULTS.entries) event.currentTarget.select() }} spellCheck={false} wrap="off" placeholder={'10.0.0.0/25\n10.0.0.128/25\n192.0.2.10 - 192.0.2.20'} />
+          <textarea ref={listRef} id={id} value={value} onChange={(event) => onChange(event.target.value)} onPaste={(event) => { if (value === DEFAULTS.entries) event.currentTarget.select() }} spellCheck={false} wrap="off" placeholder={'10.0.0.0/25\n10.0.0.128/25\n192.0.2.10 - 192.0.2.20'} />
           <small className="cidr-hint">One per line, or separated by commas. <code>#</code> starts a comment.</small>
         </section>
         <section className="cidr-box cidr-pane" aria-labelledby={`${id}-out`}>

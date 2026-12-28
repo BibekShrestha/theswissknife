@@ -514,11 +514,27 @@
   color: var(--muted);
   font: 10px var(--font-mono);
   margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.redact-pane > header > div,
+.redact-pane > header button {
+  flex: none;
 }
 
 .redact-pane > header button {
   font-size: 11px;
   margin-left: 4px;
+}
+
+@media (max-width: 760px) {
+  .redact-pane > header button {
+    margin-left: 0;
+    min-height: 40px;
+  }
 }
 
 .redact-pane strong {

@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearDrafts } from '../../shell/useDraft'
 import NepaliDateTool from './index'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -16,6 +17,7 @@ let root: Root
 let host: HTMLDivElement
 
 beforeEach(() => {
+  clearDrafts()
   vi.useFakeTimers({ toFake: ['Date'] })
   host = document.createElement('div')
   document.body.append(host)
@@ -28,9 +30,10 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function open(hash = '', now = new Date(2026, 11, 26, 12)) {
+/** `state` is what the browser hands back with an entry on Back. */
+function open(hash = '', now = new Date(2026, 11, 26, 12), state: unknown = null) {
   vi.setSystemTime(now)
-  window.history.replaceState(null, '', `/nepali-date${hash}`)
+  window.history.replaceState(state, '', `/nepali-date${hash}`)
   act(() => root.render(<NepaliDateTool />))
 }
 
@@ -171,5 +174,45 @@ describe('today past the end of the table', () => {
     open('', new Date(2027, 3, 13, 12))
     expect(notes()).toEqual([])
     expect(bs().value).toBe('2083-12-30')
+  })
+})
+
+describe('coming back from another tool', () => {
+  const reopen = (hash = '', state: unknown = null) => {
+    act(() => root.unmount())
+    root = createRoot(host)
+    open(hash, undefined, state)
+  }
+  const tab = (name: string) => click([...host.querySelectorAll('[role="tab"]')].find((b) => b.textContent === name)!)
+
+  it('keeps both tabs, and a link still wins', () => {
+    open()
+    input(bs(), '2055-05-08')
+    tab('Date math')
+    input(bs('Start'), '2060-01-01')
+    const { hash } = location
+    const { state } = history
+    reopen()
+    expect(bs('Start').value).toBe('2060-01-01')
+    expect(location.hash).toBe(hash)
+    // Back brings the fragment along; it names one tab, the draft holds both.
+    reopen(hash, state)
+    tab('Convert')
+    expect(bs().value).toBe('2055-05-08')
+    reopen('#d=2082-07-08')
+    expect(bs().value).toBe('2082-07-08')
+  })
+
+  it('replaces the date with a pasted one, but lets part of a date in', () => {
+    open()
+    const paste = (text: string) => {
+      bs().setSelectionRange(0, 0)
+      const event = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'clipboardData', { value: { getData: () => text } })
+      act(() => { bs().dispatchEvent(event) })
+      return bs().selectionEnd
+    }
+    expect(paste('2055-05-08')).toBe(bs().value.length)
+    expect(paste('05')).toBe(0)
   })
 })

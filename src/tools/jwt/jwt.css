@@ -467,3 +467,7 @@
     font-size: 16px;
   }
 }
+
+@media (max-width: 620px) {
+  .jwt-card-actions > button { min-height: 40px; min-width: 40px; }
+}

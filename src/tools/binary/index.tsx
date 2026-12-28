@@ -1,8 +1,10 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { Toast } from '../../shell/Toast'
 import { useCopy } from '../../shell/useCopy'
 import { useDraft } from '../../shell/useDraft'
+import { shortName } from '../../shell/shortName'
 import { useToast } from '../../shell/useToast'
 import { parseInput, type Encoding } from './input'
 import { createDecodeRunner } from './runner'
@@ -39,10 +41,11 @@ interface Decoded {
 const formats: Format[] = ['protobuf', 'cbor', 'msgpack']
 const encodingLabel = { hex: 'hex', base64: 'Base64', base64url: 'Base64URL' }
 const ISSUE_LIMIT = 100
+const SAMPLE: Source = { text: samples.protobuf.hex, encoding: 'auto', format: 'auto', file: null }
 const isSample = (text: string) => formats.some((f) => samples[f].hex === text)
 
 export default function BinaryTool() {
-  const [source, setSource] = useDraft<Source>('binary.source', { text: samples.protobuf.hex, encoding: 'auto', format: 'auto', file: null })
+  const [source, setSource] = useDraft('binary.source', SAMPLE, undefined, ({ file, text, encoding }) => !file && parseInput(text, encoding).bytes)
   const { text, encoding, format, file } = source
   const latestSource = useRef(source) // a file is read while the input can still change
   latestSource.current = source
@@ -58,6 +61,7 @@ export default function BinaryTool() {
   const [mark, setMark] = useState<number | null>(null)
   const [allIssues, setAllIssues] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const textRef = useRef<HTMLTextAreaElement>(null)
   const runner = useRef<ReturnType<typeof createDecodeRunner> | null>(null)
   const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
@@ -140,6 +144,11 @@ export default function BinaryTool() {
     if (before.file || (before.text && !isSample(before.text))) showToast(message, { label: 'Undo', run: () => setSource(before) })
   }
 
+  const clear = () => {
+    flushSync(() => replaceSource('Input cleared', { file: null, text: '' })) // a file hides the text field
+    textRef.current?.focus()
+  }
+
   const loadProto = () => {
     setProto(sampleProto)
     if (proto) showToast('Sample loaded', { label: 'Undo', run: () => setProto(proto) })
@@ -154,7 +163,7 @@ export default function BinaryTool() {
     }
     try {
       const bytes = new Uint8Array(await picked.arrayBuffer())
-      replaceSource(`Opened ${picked.name}`, { file: { name: picked.name, size: picked.size, bytes } })
+      replaceSource(`Opened ${shortName(picked.name)}`, { file: { name: picked.name, size: picked.size, bytes } })
     } catch (error) {
       showToast(`Could not read the file: ${error instanceof Error ? error.message : String(error)}`)
     }
@@ -211,7 +220,7 @@ export default function BinaryTool() {
               <button type="button" className="bin-push" onClick={() => fileRef.current?.click()} aria-label="Open a file" title="Open a file">
                 <span className="material-symbols-outlined" aria-hidden>upload_file</span>
               </button>
-              <button type="button" onClick={() => replaceSource('Input cleared', { file: null, text: '' })} disabled={!file && !text} aria-label="Clear" title="Clear">
+              <button type="button" onClick={clear} disabled={!file && !text} aria-label="Clear" title="Clear">
                 <span className="material-symbols-outlined" aria-hidden>close</span>
               </button>
               <input ref={fileRef} type="file" hidden onChange={(event) => { void openFile(event.target.files?.[0]); event.target.value = '' }} />
@@ -225,6 +234,7 @@ export default function BinaryTool() {
               </div>
             ) : (
               <textarea
+                ref={textRef}
                 value={text}
                 onChange={(event) => edit({ text: event.target.value })}
                 onPaste={(event) => { if (isSample(text)) event.currentTarget.select() }}

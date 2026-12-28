@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearDrafts } from '../../shell/useDraft'
 import LandTool from './index'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -9,8 +10,9 @@ import LandTool from './index'
 let host: HTMLDivElement
 let root: Root
 
-function open(hash = '') {
-  history.replaceState(null, '', `/land${hash}`)
+/** `state` is what the browser hands back with an entry on Back. */
+function open(hash = '', state: unknown = null) {
+  history.replaceState(state, '', `/land${hash}`)
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -18,6 +20,7 @@ function open(hash = '') {
 }
 
 beforeEach(() => {
+  clearDrafts()
   vi.stubGlobal('matchMedia', (media: string) => ({ matches: false, media, addEventListener() {}, removeEventListener() {} }))
 })
 
@@ -28,7 +31,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)
+const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text || b.getAttribute('aria-label') === text)
 const press = (text: string) => act(() => button(text)!.click())
 const fields = () => [...host.querySelectorAll<HTMLInputElement>('.land-field input')]
 const side = (i: number) => host.querySelector<HTMLInputElement>(`#land-side-${i}`)
@@ -55,20 +58,43 @@ describe('the area form', () => {
     expect(fields().map((f) => f.placeholder)).toEqual(['0', '0', '0', '0'])
   })
 
-  it('fills the example on request, and clears', () => {
+  it('fills the sample on request, and clears', () => {
     open()
-    press('Try 0-4-2-1')
+    expect(button('Clear')!.disabled).toBe(true)
+    press('Sample')
+    expect(button('Sample')!.disabled).toBe(true)
     expect(compounds()[0]).toBe('0-4-2-1')
     press('Clear')
     expect(fields().map((f) => f.value)).toEqual(['', '', '', ''])
     press('Bigha')
     expect(fields().map((f) => f.value)).toEqual(['', '', ''])
-    expect(button('Try 1-5-10.5')).toBeDefined()
+    expect(button('Sample')!.title).toContain('1-5-10.5')
     press('One unit')
     expect(fields().map((f) => f.value)).toEqual([''])
-    press('Try 500')
+    press('Sample')
     press('Ropani')
     expect(compounds()[0]).toBe('0-15-2-3.6')
+  })
+
+  it('offers Undo only for figures of your own, until the next edit', () => {
+    open()
+    press('Sample')
+    press('Clear')
+    expect(button('Undo')).toBeUndefined()
+
+    type(fields()[0], '5')
+    press('Clear')
+    expect(host.querySelector('.shell-toast')!.textContent).toContain('Input cleared')
+    press('Undo')
+    expect(compounds()[0]).toBe('5-0-0-0')
+    press('Sample')
+    press('Undo')
+    expect(compounds()[0]).toBe('5-0-0-0')
+
+    press('Clear')
+    type(fields()[1], '7')
+    expect(button('Undo')).toBeUndefined()
+    expect(compounds()[0]).toBe('0-7-0-0')
   })
 
   it('opens an old link as before', () => {
@@ -170,4 +196,64 @@ describe('undo in the plot sketch', () => {
     for (let i = 0; i < 4; i++) press('Undo') // three corners, then the plot before them
     expect(sides()).toEqual(measured)
   })
+})
+
+describe('coming back from another tool', () => {
+  const leave = () => { act(() => root.unmount()); host.remove() }
+
+  it('shows the last figures at a bare address, with their fragment', () => {
+    open()
+    type(fields()[0], '5')
+    leave()
+    open()
+    expect(compounds()[0]).toBe('5-0-0-0')
+    expect(location.hash).toBe('#m=hill&v=5___')
+  })
+
+  it('opens a link instead of the figures, and keeps the sketch, which no other mode puts in the address', () => {
+    open()
+    press('Sketch a plot')
+    type(side(0)!, '30')
+    press('One unit')
+    const { hash } = location
+    const { state } = history
+    leave()
+    open(hash, state) // the browser's Back button
+    press('Sketch a plot')
+    expect(side(0)!.value).toBe('30')
+    leave()
+    open('#m=hill&v=0_4_2_1')
+    expect(compounds()[0]).toBe('0-4-2-1')
+    press('Sketch a plot')
+    expect(side(0)!.value).toBe('30')
+    leave()
+    open('#m=plot&u=m')
+    expect(side(0)).toBeFalsy()
+  })
+
+  it('keeps an opened KML in memory, never in the address', async () => {
+    open()
+    press('From Google Earth')
+    const kml = '<kml><Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>85.32,27.71 85.321,27.71 85.321,27.711 85.32,27.711 85.32,27.71</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></kml>'
+    const input = host.querySelector<HTMLInputElement>('input[type=file]')!
+    Object.defineProperty(input, 'files', { configurable: true, value: [{ name: 'plot.kml', arrayBuffer: async () => new TextEncoder().encode(kml).buffer }] })
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 30)) })
+    const before = compounds()
+    expect(before).toHaveLength(2)
+    leave()
+    open()
+    expect(compounds()).toEqual(before)
+    expect(location.hash).toBe('#m=earth')
+  })
+})
+
+it('keeps the focus near Undo after Clear', () => {
+  open()
+  type(fields()[1], '4')
+  press('Clear')
+  expect(document.activeElement).toBe(fields()[0])
+  press('Sketch a plot')
+  press('Clear')
+  expect(document.activeElement).toBe(button('Undo'))
+  expect(button('Undo')!.disabled).toBe(false)
 })

@@ -140,6 +140,7 @@ export function Generate({ copy }: { copy: Copy }) {
 
 function Inspect({ copy, showToast, dismissToast }: { copy: Copy } & Pick<ReturnType<typeof useToast>, 'showToast' | 'dismissToast'>) {
   const [input, setInput] = useDraft('uuid.input', SAMPLE)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const results = useMemo(() => inspectLines(input), [input])
   const errors = results.filter((result) => 'error' in result).length
 
@@ -156,9 +157,9 @@ function Inspect({ copy, showToast, dismissToast }: { copy: Copy } & Pick<Return
           <strong>IDs</strong>
           <span>one per line · UUID or ULID</span>
           <button onClick={() => replaceInput('Sample loaded', SAMPLE)} disabled={input === SAMPLE}>Sample</button>
-          <button onClick={() => replaceInput('Input cleared', '')} disabled={!input} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
+          <button onClick={() => { replaceInput('Input cleared', ''); inputRef.current?.focus() }} disabled={!input} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
         </header>
-        <textarea value={input} onChange={(event) => { dismissToast(); setInput(event.target.value) }} onPaste={(event) => { if (input === SAMPLE) event.currentTarget.select() }} spellCheck={false} aria-label="IDs to inspect" wrap="off" placeholder="Paste UUIDs or ULIDs, one per line" />
+        <textarea ref={inputRef} value={input} onChange={(event) => { dismissToast(); setInput(event.target.value) }} onPaste={(event) => { if (input === SAMPLE) event.currentTarget.select() }} spellCheck={false} aria-label="IDs to inspect" wrap="off" placeholder="Paste UUIDs or ULIDs, one per line" />
       </article>
 
       <div className="uuid-results" aria-live="polite">

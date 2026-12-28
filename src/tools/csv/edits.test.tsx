@@ -27,6 +27,17 @@ const $ = <T extends Element = HTMLElement>(selector: string) => host.querySelec
 const button = (label: string) => $<HTMLButtonElement>(`button[aria-label="${label}"]`)!
 const cell = (row: number, column: number) =>
   host.querySelectorAll('.csv-row')[row]?.querySelectorAll<HTMLElement>('[role="gridcell"]')[column]
+/** Sample lives in the paste pane, which a loaded file folds away. */
+async function loadSample() {
+  if (!$('.csv-source')) await act(async () => button('Show the pasted text').click())
+  await act(async () => byText('Sample').click())
+}
+const byText = (text: string) => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === text)!
+const toast = () => $('.shell-toast')!.textContent
+const undo = async () => {
+  await act(async () => byText('Undo').click())
+  await settle()
+}
 const editsLabel = () => $('.csv-foot-edits')?.textContent ?? ''
 
 function setValue(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
@@ -68,7 +79,7 @@ beforeEach(async () => {
   document.body.append(host)
   root = createRoot(host)
   await act(async () => root.render(<CsvTool />))
-  await act(async () => button('Load sample CSV').click())
+  await loadSample()
   await settle()
 })
 
@@ -116,9 +127,9 @@ describe('CSV-1: edits and re-parsing', () => {
     expect(cell(0, 1)!.textContent).toBe('Edited name')
   })
 
-  it('asks before Load sample discards edits', async () => {
+  it('asks before Sample discards edits', async () => {
     await editCell(0, 1, 'Edited name')
-    await act(async () => button('Load sample CSV').click())
+    await loadSample()
     await settle()
     expect(confirmSpy).toHaveBeenCalledTimes(1)
     expect(cell(0, 1)!.textContent).toBe('Edited name')
@@ -245,7 +256,7 @@ describe('leaving the tool', () => {
     expect(cell(0, 1)!.textContent).toBe('Edited name')
     expect(editsLabel()).toBe('1 edit')
     // Edits are still asked about, not silently re-parsed away.
-    await act(async () => button('Load sample CSV').click())
+    await loadSample()
     expect(confirmSpy).toHaveBeenCalledTimes(1)
   })
 
@@ -282,7 +293,7 @@ describe('leaving the tool', () => {
       expect(reloadPrompts()).toBe(false)
       // The text still lacks the edit, so the count and the re-parse question stay.
       expect(editsLabel()).toBe('1 edit')
-      await act(async () => button('Load sample CSV').click())
+      await loadSample()
       expect(confirmSpy).toHaveBeenCalledTimes(1)
 
       await editCell(0, 1, 'Edited again')
@@ -307,7 +318,7 @@ describe('leaving the tool', () => {
   it('stops asking once the edits were discarded', async () => {
     await editCell(0, 1, 'Edited name')
     confirmSpy.mockReturnValue(true)
-    await act(async () => button('Load sample CSV').click())
+    await loadSample()
     await settle()
     expect(reloadPrompts()).toBe(false)
   })
@@ -316,15 +327,16 @@ describe('leaving the tool', () => {
     await editCell(0, 1, 'Edited name')
     await act(async () => button('Show the pasted text').click())
     confirmSpy.mockReturnValue(true)
-    const clear = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Clear')!
-    await act(async () => clear.click())
+    await act(async () => button('Clear').click())
     await settle()
     expect(reloadPrompts()).toBe(false)
+    await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)) })
+    expect(document.activeElement).toBe($('textarea'))
     await reopen()
     expect($('[role="grid"]')).toBeNull()
     expect($<HTMLTextAreaElement>('textarea')!.value).toBe('')
     // The same text again is read again, without the edit.
-    await act(async () => button('Load sample CSV').click())
+    await loadSample()
     await settle()
     expect(cell(0, 1)!.textContent).toBe('Alvarez, Renata')
   })
@@ -333,8 +345,87 @@ describe('leaving the tool', () => {
 it('discarding edits by reloading the same text really drops them', async () => {
   await editCell(0, 1, 'Edited name')
   confirmSpy.mockReturnValue(true)
-  await act(async () => button('Load sample CSV').click())
+  await loadSample()
   await settle()
   expect(cell(0, 1)!.textContent).toBe('Alvarez, Renata')
   expect(editsLabel()).toBe('')
+})
+
+describe('undo', () => {
+  it('brings the file, its edits and the view back after Clear and after Sample', async () => {
+    confirmSpy.mockReturnValue(true)
+    await act(async () => { paste(document.body, 'x,y\n1,2\n3,4') })
+    await settle()
+    // Only the untouched sample was replaced.
+    expect(byText('Undo')).toBeUndefined()
+    await editCell(0, 1, 'mine')
+    await act(async () => setValue($<HTMLInputElement>('input[aria-label="Search rows"]')!, 'mine'))
+    await settle()
+
+    await act(async () => button('Show the pasted text').click())
+    await act(async () => button('Clear').click())
+    await settle()
+    expect(toast()).toContain('Input cleared')
+    expect($('[role="grid"]')).toBeNull()
+    await undo()
+    expect(cell(0, 1)!.textContent).toBe('mine')
+    expect(editsLabel()).toBe('1 edit')
+    expect($<HTMLInputElement>('input[aria-label="Search rows"]')!.value).toBe('mine')
+
+    await loadSample()
+    await settle()
+    expect(toast()).toContain('Sample loaded')
+    await undo()
+    expect(cell(0, 1)!.textContent).toBe('mine')
+    expect(editsLabel()).toBe('1 edit')
+  })
+
+  it('is withdrawn by the next edit', async () => {
+    await act(async () => { paste(document.body, 'x,y\n1,2') })
+    await settle()
+    await loadSample()
+    await settle()
+    expect(byText('Undo')).toBeDefined()
+    await editCell(0, 1, 'newer')
+    expect(byText('Undo')).toBeUndefined()
+  })
+
+  it('takes cell edits back one at a time, by button and by Cmd+Z in the grid', async () => {
+    await editCell(0, 1, 'one')
+    await editCell(1, 1, 'two')
+    await act(async () => {
+      $('[role="grid"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true }))
+    })
+    expect(cell(1, 1)!.textContent).toBe('Nikhil Bhatt')
+    expect(editsLabel()).toBe('1 edit')
+    await act(async () => byText('Undo edit').click())
+    expect(cell(0, 1)!.textContent).toBe('Alvarez, Renata')
+    expect(editsLabel()).toBe('')
+    // Nothing is left to lose, so a reload does not ask.
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+  })
+})
+
+describe('the paste pane', () => {
+  it('stays open while a CSV is being typed, with the grid below', async () => {
+    await act(async () => button('Show the pasted text').click())
+    await act(async () => button('Clear').click())
+    await settle()
+    await act(async () => setValue($<HTMLTextAreaElement>('textarea')!, 'n'))
+    await settle()
+    expect($('[role="grid"]')).not.toBeNull()
+    expect($<HTMLTextAreaElement>('textarea')!.value).toBe('n')
+  })
+
+  it('lets a paste replace the untouched sample, not text of your own', async () => {
+    await act(async () => button('Show the pasted text').click())
+    const area = $<HTMLTextAreaElement>('textarea')!
+    area.setSelectionRange(0, 0)
+    paste(area, 'a,b')
+    expect([area.selectionStart, area.selectionEnd]).toEqual([0, area.value.length])
+    await act(async () => setValue(area, 'a,b\n1,2'))
+    area.setSelectionRange(0, 0)
+    paste(area, 'c')
+    expect(area.selectionEnd).toBe(0)
+  })
 })

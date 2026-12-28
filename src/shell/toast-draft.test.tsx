@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { act, StrictMode } from 'react'
+import { act, StrictMode, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Toast } from './Toast'
-import { clearDrafts, useDraft } from './useDraft'
+import { clearDrafts, useDraft, useFragment } from './useDraft'
 import { useToast } from './useToast'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -198,5 +198,89 @@ describe('useDraft', () => {
     expect(setItem).not.toHaveBeenCalled()
     expect(location.href).toBe(href)
     setItem.mockRestore()
+  })
+})
+
+describe('useFragment', () => {
+  let set: (v: string) => void
+  function Tool() {
+    const { linked, show } = useFragment('a', (hash) => hash.startsWith('#v='), (hash) => setValue(hash.slice(3)))
+    const [value, setValue] = useDraft('a.value', '', linked?.slice(3))
+    useEffect(() => show(`#v=${value}`), [show, value])
+    set = setValue
+    return <p>{value}</p>
+  }
+  const edit = (value: string) => act(() => set(value))
+  /** Real history: a move is async, and a changed fragment fires hashchange. */
+  const go = (n: number) => act(async () => {
+    const moved = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+    history.go(n)
+    await moved
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  const follow = (hash: string) => act(async () => {
+    const moved = new Promise((resolve) => window.addEventListener('hashchange', resolve, { once: true }))
+    location.hash = hash
+    await moved
+  })
+  const visit = (url: string) => { leave(); history.pushState(null, '', url); if (url !== '/other') mount(<Tool />) }
+
+  beforeEach(() => {
+    vi.useRealTimers()
+    history.pushState(null, '', '/tool')
+    mount(<Tool />)
+  })
+
+  it('opens a link over a draft, and a draft at a bare address', () => {
+    edit('mine')
+    visit('/tool')
+    expect([host.textContent, location.hash]).toEqual(['mine', '#v=mine'])
+    visit('/tool#v=linked')
+    expect(host.textContent).toBe('linked')
+  })
+
+  it('never brings an old entry back over newer edits', async () => {
+    edit('one')
+    visit('/other')
+    visit('/tool')
+    edit('two')
+    leave()
+    await go(-2)
+    mount(<Tool />)
+    expect([host.textContent, location.hash]).toEqual(['two', '#v=two'])
+  })
+
+  it('takes a pasted link, goes back while it is unedited, and keeps edits made to it', async () => {
+    edit('mine')
+    await follow('#v=linked')
+    expect(host.textContent).toBe('linked')
+    await go(-1)
+    expect(host.textContent).toBe('mine')
+    await go(1)
+    expect(host.textContent).toBe('linked')
+    edit('newer')
+    await go(-1)
+    expect([host.textContent, location.hash]).toEqual(['newer', '#v=newer'])
+    await follow('#v=linked')
+    expect(host.textContent).toBe('linked')
+  })
+
+  it('counts the first edit after a link that changes nothing', async () => {
+    edit('mine')
+    await follow('#v=linked')
+    leave()
+    history.pushState(null, '', '/tool#v=linked')
+    mount(<Tool />)
+    edit('newer')
+    await go(-1)
+    expect(host.textContent).toBe('newer')
+  })
+
+  it('reads the entry again after a reload', () => {
+    edit('mine')
+    leave()
+    clearDrafts()
+    mount(<Tool />)
+    expect(host.textContent).toBe('mine')
   })
 })

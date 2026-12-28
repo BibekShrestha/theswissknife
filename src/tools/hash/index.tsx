@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
@@ -33,6 +34,7 @@ export default function HashTool() {
   const [result, setResult] = useState<{ data: Uint8Array; key: KeyResult | null; rows: DigestRow[]; error: string } | null>(null)
   const [dragging, setDragging] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const textRef = useRef<HTMLTextAreaElement>(null)
   const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
 
@@ -83,6 +85,11 @@ export default function HashTool() {
     else dismissToast()
   }
 
+  const clear = () => {
+    flushSync(() => replaceInput('Input cleared', '')) // a file hides the text field
+    textRef.current?.focus()
+  }
+
   const drop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault()
     setDragging(false)
@@ -120,7 +127,7 @@ export default function HashTool() {
               <span>{file ? `${file.name} · ${formatBytes(file.size)}` : `${text.length.toLocaleString()} chars · ${formatBytes(data.length)} UTF-8`}</span>
               <button onClick={() => fileRef.current?.click()} aria-label="Choose file" title="Hash a file"><span className="material-symbols-outlined" aria-hidden>upload_file</span></button>
               <button onClick={() => replaceInput('Sample loaded', SAMPLE)} disabled={!file && text === SAMPLE}>Sample</button>
-              <button onClick={() => replaceInput('Input cleared', '')} disabled={!file && !text} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
+              <button onClick={clear} disabled={!file && !text} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
               <input ref={fileRef} type="file" hidden onChange={(event) => { void openFile(event.target.files?.[0]); event.target.value = '' }} />
             </header>
             <div
@@ -137,7 +144,7 @@ export default function HashTool() {
                   <button onClick={() => { dismissToast(); setFile(null) }}>Back to text</button>
                 </div>
               ) : (
-                <textarea value={text} onChange={(event) => { dismissToast(); setText(event.target.value) }} onPaste={(event) => { if (text === SAMPLE) event.currentTarget.select() }} spellCheck={false} aria-label="Text to hash" placeholder="Type or paste text (hashed as UTF-8), or drop a file here" />
+                <textarea ref={textRef} value={text} onChange={(event) => { dismissToast(); setText(event.target.value) }} onPaste={(event) => { if (text === SAMPLE) event.currentTarget.select() }} spellCheck={false} aria-label="Text to hash" placeholder="Type or paste text (hashed as UTF-8), or drop a file here" />
               )}
               {reading && <div className="hash-reading">Reading file…</div>}
             </div>

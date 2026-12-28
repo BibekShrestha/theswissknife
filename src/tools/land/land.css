@@ -37,6 +37,8 @@
 
 .land-pane h2 { font: var(--label); letter-spacing: var(--label-track); margin: 0; text-transform: uppercase; }
 .land-step { color: var(--accent); font: 700 var(--fs-2xs) var(--font-mono); }
+.land-pane > header button { font-size: var(--fs-sm); min-height: 28px; padding: 2px var(--sp-2); }
+@media (max-width: 760px) { .land-pane > header button { min-height: 40px; min-width: 40px; } }
 .land-body { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); }
 
 /* Short two- or three-way toggles: they never wrap. */
@@ -79,7 +81,7 @@
 .land-field > span [lang='ne'] { font: var(--fs-xs) var(--font-ui); letter-spacing: 0; text-transform: none; }
 .land-field input { font: 600 var(--fs-lg) var(--font-mono); min-width: 0; width: 100%; }
 .land-field input::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
-.land-fill { grid-column: 1 / -1; justify-self: start; }
+
 .land-field select { width: 100%; }
 .land-field input[aria-invalid='true'] { border-color: var(--err); outline-color: var(--err); }
 

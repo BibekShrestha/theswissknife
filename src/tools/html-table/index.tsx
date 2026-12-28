@@ -3,6 +3,7 @@ import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
 import { useDraft } from '../../shell/useDraft'
+import { shortName } from '../../shell/shortName'
 import { useToast, type ToastAction } from '../../shell/useToast'
 import { countTables, extractTables, type ExtractOptions } from './extract'
 import { formatHtml } from './format'
@@ -167,7 +168,7 @@ export default function HtmlTableTool() {
 
   const openFile = (file: File | undefined) => {
     if (!file) return
-    void file.text().then((text) => replaceAndSay(`Opened ${file.name}`, text))
+    void file.text().then((text) => replaceAndSay(`Opened ${shortName(file.name)}`, text))
   }
 
   const previewRows = cleaned.rows.slice(0, PREVIEW_ROWS)
@@ -219,7 +220,7 @@ export default function HtmlTableTool() {
                 <span className="material-symbols-outlined" aria-hidden>format_indent_increase</span>
               </button>
               <button onClick={() => replaceAndSay('Sample loaded', SAMPLE)} disabled={html === SAMPLE}>Sample</button>
-              <button onClick={() => replaceAndSay('Input cleared', '')} disabled={!html} aria-label="Clear" title="Clear">
+              <button onClick={() => { replaceAndSay('Input cleared', ''); sourceRef.current?.focus() }} disabled={!html} aria-label="Clear" title="Clear">
                 <span className="material-symbols-outlined" aria-hidden>close</span>
               </button>
             </header>

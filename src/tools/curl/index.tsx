@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { Toast } from '../../shell/Toast'
 import { useCopy } from '../../shell/useCopy'
@@ -33,6 +33,7 @@ export default function CurlTool() {
   const [undo, setUndo] = useState<string | null>(null)
   const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
 
   const deferred = useDeferredValue(input)
   const parsed = useMemo(() => parseCurl(deferred, choice), [deferred, choice])
@@ -88,11 +89,12 @@ export default function CurlTool() {
                   </span>
                 </div>
                 <button type="button" className="curl-push" onClick={() => replaceInput('Sample loaded', SAMPLE)} disabled={input === SAMPLE}>Sample</button>
-                <button type="button" onClick={() => replaceInput('Input cleared', '')} disabled={!input} aria-label="Clear" title="Clear">
+                <button type="button" onClick={() => { replaceInput('Input cleared', ''); inputRef.current?.focus() }} disabled={!input} aria-label="Clear" title="Clear">
                   <span className="material-symbols-outlined" aria-hidden>close</span>
                 </button>
               </header>
               <textarea
+                ref={inputRef}
                 value={input}
                 onChange={(event) => edit(event.target.value)}
                 onPaste={(event) => { if (input === SAMPLE) event.currentTarget.select() }}

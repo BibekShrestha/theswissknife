@@ -100,6 +100,11 @@
 .md-pane-actions { display: inline-flex; gap: 4px; margin-left: auto; }
 .md-pane-btn { align-items: center; display: inline-flex; min-height: 26px; padding: 2px 6px; }
 .md-pane-btn .material-symbols-outlined { font-size: 17px; }
+.md-sample { font-size: 12px; }
+@media (max-width: 760px) {
+  .md-pane-btn { justify-content: center; min-height: 40px; min-width: 40px; }
+  .md-pane-actions { gap: 0; }
+}
 .md-sync + .md-pane-btn { margin-left: 2px; }
 
 .md-files {

@@ -3,6 +3,7 @@ import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
 import { useDraft } from '../../shell/useDraft'
+import { shortName } from '../../shell/shortName'
 import { useToast } from '../../shell/useToast'
 import type { DiffError, DiffMode, DiffResult, Segment } from './compute'
 import { hasPatch, patchLabels, unifiedPatch } from './patch'
@@ -142,7 +143,7 @@ export default function DiffTool() {
   const openFile = (side: Side, text: string, name: string) => {
     const now = docsNow.current
     const kept = startsFresh(side) ? { ...SAMPLE, [other(side)]: '' } : now
-    replace(`Opened ${name}`, { ...kept, [side]: text, names: put(kept.names, side, name), emptyFiles: put(kept.emptyFiles, side, !text) }, now[side])
+    replace(`Opened ${shortName(name)}`, { ...kept, [side]: text, names: put(kept.names, side, name), emptyFiles: put(kept.emptyFiles, side, !text) }, now[side])
   }
   const clear = (side: Side) =>
     replace('Input cleared', { [side]: '', names: put(names, side, SAMPLE.names[side === 'left' ? 0 : 1]), emptyFiles: put(emptyFiles, side, false) }, docs[side])
@@ -245,12 +246,13 @@ interface InputPaneProps {
 function InputPane({ step, title, name, value, onChange, onPaste, onClear, onFile, onError, children }: InputPaneProps) {
   const [over, setOver] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const areaRef = useRef<HTMLTextAreaElement>(null)
   const load = async (file: File | undefined) => {
     if (!file) return
     try {
       onFile(await file.text(), file.name)
     } catch {
-      onError(`Could not read ${file.name}`)
+      onError(`Could not read ${shortName(file.name)}`)
     }
   }
   const onDrop = (event: DragEvent) => {
@@ -267,10 +269,10 @@ function InputPane({ step, title, name, value, onChange, onPaste, onClear, onFil
         <span title={name}>{name} · {lines.toLocaleString()} lines</span>
         <button onClick={() => fileRef.current?.click()} aria-label={`Open file as ${title.toLowerCase()}`} title="Open a file (or drop one here)"><span className="material-symbols-outlined" aria-hidden>folder_open</span></button>
         {children}
-        <button onClick={onClear} disabled={!value} aria-label={`Clear ${title.toLowerCase()}`} title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
+        <button onClick={() => { onClear(); areaRef.current?.focus() }} disabled={!value} aria-label={`Clear ${title.toLowerCase()}`} title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
         <input ref={fileRef} type="file" hidden onChange={(e) => { void load(e.target.files?.[0]); e.target.value = '' }} />
       </header>
-      <textarea value={value} onChange={(e) => onChange(e.target.value)} onPaste={onPaste} spellCheck={false} aria-label={`${title} text`} placeholder="Paste text or drop a file" wrap="off" />
+      <textarea ref={areaRef} value={value} onChange={(e) => onChange(e.target.value)} onPaste={onPaste} spellCheck={false} aria-label={`${title} text`} placeholder="Paste text or drop a file" wrap="off" />
     </article>
   )
 }

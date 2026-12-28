@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
+import { useDraft, useFragment } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import { Durations } from './Durations'
 import { Converter } from './Converter'
@@ -11,24 +12,20 @@ import './dates.css'
 type Tab = 'convert' | 'durations'
 
 export default function DatesTool() {
-  const [initial, setInitial] = useState<HashState>(() => readHash(window.location.hash))
-  const [tab, setTab] = useState<Tab>(() => (initial.tab ?? 'convert'))
+  // A link pasted into an open tab reloads that tab's state.
+  const { linked, show } = useFragment('dates', (hash) => readHash(hash).tab !== null, (hash) => {
+    const next = readHash(hash)
+    if (!next.tab) return
+    dismissToast()
+    setInitial(next)
+    setTab(next.tab)
+    setGeneration((g) => g + 1)
+  })
+  const [initial, setInitial] = useState<HashState>(() => readHash(linked ?? ''))
+  const [tab, setTab] = useDraft<Tab>('dates.tab', 'convert', initial.tab ?? undefined)
   const [generation, setGeneration] = useState(0)
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
-
-  // A pasted link (hash change from outside) reloads that tab's state.
-  useEffect(() => {
-    const onHash = () => {
-      const next = readHash(window.location.hash)
-      if (!next.tab) return
-      setInitial(next)
-      setTab(next.tab)
-      setGeneration((g) => g + 1)
-    }
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
-  }, [])
 
   const converterInitial = initial.tab === 'convert' ? initial.converter : {}
   const durationsInitial = initial.tab === 'durations' ? initial.durations : {}
@@ -50,10 +47,10 @@ export default function DatesTool() {
 
       <main id="main-content" className="dates-main">
         <div hidden={tab !== 'convert'} role="tabpanel" aria-label="Convert">
-          <Converter key={`c${generation}`} initial={converterInitial} active={tab === 'convert'} copy={copy} />
+          <Converter key={`c${generation}`} initial={converterInitial} active={tab === 'convert'} show={show} copy={copy} />
         </div>
         <div hidden={tab !== 'durations'} role="tabpanel" aria-label="Durations">
-          <Durations key={`d${generation}`} initial={durationsInitial} active={tab === 'durations'} copy={copy} />
+          <Durations key={`d${generation}`} initial={durationsInitial} active={tab === 'durations'} show={show} copy={copy} showToast={showToast} dismissToast={dismissToast} />
         </div>
       </main>
       <Toast message={toast} />

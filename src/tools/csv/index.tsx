@@ -11,6 +11,7 @@ import { sendTo } from '../../shell/handoff'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
+import { shortName } from '../../shell/shortName'
 import { useToast } from '../../shell/useToast'
 import { Grid } from './Grid'
 import { GroupPicker } from './GroupPicker'
@@ -22,7 +23,7 @@ import {
   parseCsv,
 } from './parse'
 import { FILE_META, quoteField, serialize, type Format } from './serialize'
-import { clearSession, EMPTY, getSession, setters, useSession, type Origin, type ParseInput } from './session'
+import { clearSession, EMPTY, getSession, restoreSession, setters, useSession, type Origin, type ParseInput, type Session } from './session'
 import {
   columnName,
   columnTypes,
@@ -88,31 +89,34 @@ export default function CsvTool() {
   const [groupPicker, setGroupPicker] = useState<HTMLElement | null>(null)
   const closeGroupPicker = useCallback(() => setGroupPicker(null), [])
 
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
   const fileRef = useRef<HTMLInputElement>(null)
+  const sourceRef = useRef<HTMLTextAreaElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
   /**
    * Edits live in the parsed rows, not in the text, so anything that re-reads
    * the text — a parse option, typing in the source, new data — drops them.
    * That is asked first, never done quietly; on yes the count resets with
-   * them. Returns whether to go ahead.
+   * them. Returns whether to go ahead. Either way an Undo still on offer goes:
+   * it would overwrite what comes next.
    */
   const confirmDiscard = useCallback((what: string) => {
-    const count = getSession().edits
+    dismissToast()
+    const count = getSession().edits.length
     if (count === 0) return true
     const ok = window.confirm(
       `${what} re-reads the text and discards your ${count} cell edit${count === 1 ? '' : 's'} — the text does not contain ${count === 1 ? 'it' : 'them'}. Copy or download the table first to keep ${count === 1 ? 'it' : 'them'}.`,
     )
     if (ok) {
-      setEdits(0)
+      setEdits([])
       setUnsaved(false)
       // Even if what comes next is the same text again, its rows are not.
       setParsedFrom(null)
     }
     return ok
-  }, [])
+  }, [dismissToast])
 
   // Re-parsing a large paste on every keystroke would stutter; deferring keeps
   // typing smooth and lets React drop superseded work.
@@ -221,7 +225,7 @@ export default function CsvTool() {
     setOrigin(from)
     setSort(null)
     setCursor(null)
-    setEdits(0)
+    setEdits([])
     setUnsaved(false)
     setQuery('')
     setSearchColumn(-1)
@@ -232,24 +236,47 @@ export default function CsvTool() {
     setSourceOpen(false)
   }, [])
 
+  /** Says what was loaded or cleared; if that replaced the user's own data, with the way back. */
+  const report = useCallback(
+    (before: Session, message: string, always = false) => {
+      const made = before.text !== '' && (before.text !== SAMPLE || before.edits.length > 0)
+      if (made) showToast(message, { label: 'Undo', run: () => restoreSession(before) })
+      else if (always) showToast(message)
+    },
+    [showToast],
+  )
+
   const openFile = useCallback(
     async (file: File | undefined) => {
       if (!file) return
       if (file.size > MAX_FILE_BYTES) {
-        showToast(`${file.name} is ${formatBytes(file.size)} — larger than a browser tab can hold`)
+        showToast(`${shortName(file.name)} is ${formatBytes(file.size)} — larger than a browser tab can hold`)
         return
       }
+      const before = getSession()
       if (!confirmDiscard(`Opening ${file.name}`)) return
       const buffer = await file.arrayBuffer()
       const { text: decoded, encoding, fromBom } = decodeBytes(new Uint8Array(buffer))
       load(decoded, { name: file.name, bytes: file.size, encoding, fromBom })
-      showToast(`${file.name} · ${formatBytes(file.size)} · ${ENCODING_LABELS[encoding]}`)
+      report(before, `${shortName(file.name)} · ${formatBytes(file.size)} · ${ENCODING_LABELS[encoding]}`, true)
     },
-    [confirmDiscard, load, showToast],
+    [confirmDiscard, load, report, showToast],
   )
 
   const loadSample = () => {
-    if (confirmDiscard('Loading the sample')) load(SAMPLE, null)
+    const before = getSession()
+    if (!confirmDiscard('Loading the sample')) return
+    load(SAMPLE, null)
+    report(before, 'Sample loaded')
+  }
+
+  const clear = () => {
+    const before = getSession()
+    if (!confirmDiscard('Clearing')) return
+    clearSession()
+    report(before, 'Input cleared')
+    // After the render: a text too large to edit had no box until now.
+    requestAnimationFrame(() => sourceRef.current?.focus())
   }
 
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -273,13 +300,14 @@ export default function CsvTool() {
       const pasted = event.clipboardData?.getData('text/plain')
       if (!pasted?.trim()) return
       event.preventDefault()
+      const before = getSession()
       if (!confirmDiscard('Pasting')) return
       load(pasted, null)
-      showToast(`Pasted ${formatBytes(new Blob([pasted]).size)} from the clipboard`)
+      report(before, `Pasted ${formatBytes(new Blob([pasted]).size)} from the clipboard`, true)
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
-  }, [confirmDiscard, load, showToast])
+  }, [confirmDiscard, load, report])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -352,6 +380,8 @@ export default function CsvTool() {
   const onEdit = (row: number, column: number, value: string) => {
     // Leaving a cell as it was is not an edit, and is not counted as one.
     if ((rows[row]?.[column] ?? '') === value) return
+    dismissToast()
+    setEdits((prev) => [...prev, { row, column, cells: rows[row], width }])
     setParsed((prev) => {
       if ((prev.rows[row]?.[column] ?? '') === value) return prev
       const next = prev.rows.slice()
@@ -361,8 +391,18 @@ export default function CsvTool() {
       next[row] = cells
       return { ...prev, rows: next, width: Math.max(prev.width, cells.length) }
     })
-    setEdits((count) => count + 1)
     setUnsaved(true)
+  }
+
+  const undoEdit = () => {
+    const last = edits.at(-1)
+    if (!last) return
+    const next = rows.slice()
+    next[last.row] = last.cells
+    setParsed((prev) => ({ ...prev, rows: next, width: last.width }))
+    setEdits(edits.slice(0, -1))
+    setUnsaved(edits.length > 1)
+    showToast(`Undid the edit to ${columnLabel(last.column)} in row ${last.row - bodyStart + 1}`)
   }
 
   /* ---- export -------------------------------------------------------- */
@@ -455,9 +495,7 @@ export default function CsvTool() {
         >
           <span className="material-symbols-outlined" aria-hidden>content_paste</span>
         </button>
-        <button onClick={loadSample} aria-label="Load sample CSV" title="Load a sample CSV">
-          <span className="material-symbols-outlined" aria-hidden>table_view</span>
-        </button>
+
         <button onClick={() => fileRef.current?.click()} aria-label="Open a CSV file" title="Open a .csv or .tsv file">
           <span className="material-symbols-outlined" aria-hidden>folder_open</span>
         </button>
@@ -502,17 +540,22 @@ export default function CsvTool() {
               </span>
               {/* The first load of a large file has no grid to report into yet. */}
               {parsing && <span className="csv-parsing">parsing…</span>}
+              <div className="spacer" />
+              <button onClick={loadSample} disabled={text === SAMPLE && edits.length === 0} title="Load a sample CSV">Sample</button>
+              <button onClick={clear} disabled={!text} aria-label="Clear" title="Clear">
+                <span className="material-symbols-outlined" aria-hidden>close</span>
+              </button>
               {hasData && (
-                <button onClick={() => setSourceOpen(false)} aria-label="Close the paste pane">
-                  <span className="material-symbols-outlined" aria-hidden>close</span>
+                <button onClick={() => setSourceOpen(false)} aria-label="Close the paste pane" title="Close this pane">
+                  <span className="material-symbols-outlined" aria-hidden>expand_less</span>
                 </button>
               )}
             </header>
-            {edits > 0 && (
+            {edits.length > 0 && (
               <p className="csv-source-edits" role="note">
-                This is the text as it came in — your {edits} cell edit{edits === 1 ? ' is' : 's are'} in
+                This is the text as it came in — your {edits.length} cell edit{edits.length === 1 ? ' is' : 's are'} in
                 the grid and in copies and downloads, not here. Changing this text re-reads it and
-                discards {edits === 1 ? 'it' : 'them'}.
+                discards {edits.length === 1 ? 'it' : 'them'}.
               </p>
             )}
             {text.length > EDITABLE_CHARS ? (
@@ -522,27 +565,28 @@ export default function CsvTool() {
               </p>
             ) : (
               <textarea
+                ref={sourceRef}
                 className="csv-textarea mono"
                 value={text}
                 onChange={(event) => {
                   if (!confirmDiscard('Editing the text')) return
                   setText(event.target.value)
                   setOrigin(null)
+                  // The grid takes this pane's place once there are rows; not while someone is typing them.
+                  if ((event.nativeEvent as InputEvent).inputType !== 'insertFromPaste') setSourceOpen(true)
+                }}
+                onPaste={(event) => {
+                  if (text === SAMPLE) event.currentTarget.select()
                 }}
                 spellCheck={false}
                 aria-label="CSV text"
                 placeholder={
-                  'Paste CSV or TSV text here — the first line usually names the columns, then one record per line.\n\nNothing here yet: Load sample fills in an example.'
+                  'Paste CSV or TSV text here — the first line usually names the columns, then one record per line.\n\nNothing here yet: Sample fills in an example.'
                 }
               />
             )}
             <footer>
-              <button onClick={loadSample}>Load sample</button>
               <button onClick={() => fileRef.current?.click()}>Open a file…</button>
-              <div className="spacer" />
-              <button onClick={() => confirmDiscard('Clearing') && clearSession()} disabled={!text}>
-                Clear
-              </button>
             </footer>
           </section>
         )}
@@ -834,6 +878,7 @@ export default function CsvTool() {
               onAutoFit={onAutoFit}
               onCursor={setCursor}
               onEdit={onEdit}
+              onUndo={undoEdit}
               onToggleGroup={onToggleGroup}
               filters={filters}
               onFilter={setColumnFilter}
@@ -866,7 +911,12 @@ export default function CsvTool() {
                 </span>
               )}
               <div className="spacer" />
-              {edits > 0 && <span className="csv-foot-edits">{edits} edit{edits === 1 ? '' : 's'}</span>}
+              {edits.length > 0 && (
+                <>
+                  <span className="csv-foot-edits">{edits.length} edit{edits.length === 1 ? '' : 's'}</span>
+                  <button onClick={undoEdit} title="Undo the last cell edit (⌘Z or Ctrl+Z in the grid)">Undo edit</button>
+                </>
+              )}
               {parsing && <span className="csv-foot-meta">parsing…</span>}
               {filtered && <span className="csv-foot-meta">export follows this view</span>}
             </footer>

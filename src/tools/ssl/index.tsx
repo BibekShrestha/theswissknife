@@ -3,6 +3,7 @@ import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { useDraft } from '../../shell/useDraft'
 import { Toast } from '../../shell/Toast'
+import { shortName } from '../../shell/shortName'
 import { useToast } from '../../shell/useToast'
 import { parseCsr, verifyCsr, type CsrInfo } from './csr'
 import { fileToText, removeRanges, scanText } from './inputs'
@@ -220,6 +221,7 @@ export default function SslTool() {
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const pemRef = useRef<HTMLTextAreaElement>(null)
   const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
   const runs = useRef(0)
@@ -263,7 +265,7 @@ export default function SslTool() {
       for (const file of files) texts.push(fileToText(new Uint8Array(await file.arrayBuffer())))
       // the textarea always shows what is being inspected, DER files included
       const text = texts.join('\n')
-      replaceScreen(files.length === 1 ? `Opened ${files[0].name}` : `Opened ${files.length} files`, { ...latestScreen.current, pem: text })
+      replaceScreen(files.length === 1 ? `Opened ${shortName(files[0].name)}` : `Opened ${files.length} files`, { ...latestScreen.current, pem: text })
       await inspect(text)
     } catch (cause) {
       setAnalysis(null)
@@ -368,10 +370,10 @@ export default function SslTool() {
         <section className="ssl-input-grid">
           <article className="ssl-card ssl-source">
             <header><span className="ssl-step">01</span><strong>Certificates, CSRs or keys</strong><span>PEM · DER · OpenSSH</span>
-              <button onClick={() => replaceScreen('Input cleared', { pem: '', host: '', analysis: null, error: '' })} disabled={!pem && !analysis} title="Clear" aria-label="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
+              <button onClick={() => { replaceScreen('Input cleared', { pem: '', host: '', analysis: null, error: '' }); pemRef.current?.focus() }} disabled={!pem && !analysis} title="Clear" aria-label="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
             </header>
             <div className={`ssl-drop ${dragging ? 'dragging' : ''}`} onDragOver={(event) => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={drop}>
-              <textarea value={pem} onChange={(event) => { dismissToast(); setPem(event.target.value) }} spellCheck={false} autoComplete="off" placeholder={'-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----\n\nPaste a chain (leaf first), a CSR, a key, or an ssh-ed25519 / ssh-rsa line. Mix them to check that a key matches its certificate.'} aria-label="Certificates, CSRs or keys" />
+              <textarea ref={pemRef} value={pem} onChange={(event) => { dismissToast(); setPem(event.target.value) }} spellCheck={false} autoComplete="off" placeholder={'-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----\n\nPaste a chain (leaf first), a CSR, a key, or an ssh-ed25519 / ssh-rsa line. Mix them to check that a key matches its certificate.'} aria-label="Certificates, CSRs or keys" />
               {!pem && <button className="ssl-drop-hint" onClick={() => fileRef.current?.click()}><span className="material-symbols-outlined" aria-hidden>upload_file</span><strong>Drop files</strong><span>certificates, CSRs, keys — PEM, DER or OpenSSH</span></button>}
             </div>
           </article>

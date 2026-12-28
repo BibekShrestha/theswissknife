@@ -50,6 +50,7 @@ export default function DecodeView({
   const [now, setNow] = useState(() => Date.now())
 
   const verifySeq = useRef(0)
+  const tokenRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000)
@@ -234,7 +235,7 @@ export default function DecodeView({
             <>
               <button onClick={() => void onCopy(token, 'Token')} aria-label="Copy"><span className="material-symbols-outlined" aria-hidden>content_copy</span></button>
               <button onClick={() => replaceToken('Sample loaded', SAMPLE_TOKEN)} disabled={untouched}>Sample</button>
-              <button onClick={() => replaceToken('Input cleared', '')} disabled={!token && !signError} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
+              <button onClick={() => { replaceToken('Input cleared', ''); tokenRef.current?.focus() }} disabled={!token && !signError} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
             </>
           }
         >
@@ -243,6 +244,7 @@ export default function DecodeView({
               <ColoredToken token={token} />
             </pre>
             <textarea
+              ref={tokenRef}
               className="jwt-token-edit"
               value={token}
               onChange={(e) => { dismissToast(); onTokenChange(e.target.value) }}

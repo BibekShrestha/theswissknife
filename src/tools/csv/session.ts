@@ -29,6 +29,14 @@ export interface ParseInput {
   trim: boolean
 }
 
+/** A changed cell, with its row as it was before: rows are replaced, never written to. */
+export interface CellEdit {
+  row: number
+  column: number
+  cells: string[]
+  width: number
+}
+
 export interface Session {
   text: string
   origin: Origin | null
@@ -50,8 +58,8 @@ export interface Session {
   cursor: Cursor | null
   format: Format
   inferTypes: boolean
-  /** Cells changed since the text was parsed; they exist only in `parsed`. */
-  edits: number
+  /** Cells changed since the text was parsed, oldest first; they exist only in `parsed`. */
+  edits: CellEdit[]
   /** Edits no download has saved yet — what a reload or a closed tab would lose. */
   unsaved: boolean
   parsed: ParseResult
@@ -87,7 +95,7 @@ const initial = (): Session => ({
   cursor: null,
   format: 'csv',
   inferTypes: true,
-  edits: 0,
+  edits: [],
   unsaved: false,
   parsed: EMPTY,
   parsedFrom: null,
@@ -131,6 +139,9 @@ export const setters = Object.fromEntries(
 
 /** Lets go of everything: the text, the rows, the edits and the settings. */
 export const clearSession = () => replace(initial())
+
+/** Puts back what getSession() returned earlier, edits and view included. */
+export const restoreSession = replace
 
 /** Asks the browser to confirm a reload or a closed tab while there are cell edits not yet downloaded. */
 export function beforeUnload(event: BeforeUnloadEvent) {

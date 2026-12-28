@@ -58,6 +58,7 @@ export function PlotEditor({ plot, unit, result, replaced, onChange, onUnit }: P
   const [from, setFrom] = useState<number | null>(null)
   const [pairA, setPairA] = useState(0)
   const [pairB, setPairB] = useState(2)
+  const undoRef = useRef<HTMLButtonElement>(null)
   const n = plot.points.length
   const sides = sideCount(plot)
   const bad = result.ok ? null : result.bad
@@ -147,8 +148,8 @@ export function PlotEditor({ plot, unit, result, replaced, onChange, onUnit }: P
           <button className={tool === 'corner' ? 'on' : ''} aria-pressed={tool === 'corner'} onClick={() => { setTool('corner'); setFrom(null) }}>Corners</button>
           <button className={tool === 'diagonal' ? 'on' : ''} aria-pressed={tool === 'diagonal'} disabled={!plot.closed} onClick={() => setTool('diagonal')}>Diagonal</button>
         </div>
-        <button onClick={onUndo} disabled={!n && !replaced.some((r) => r.before.points.length)}>Undo</button>
-        <button onClick={() => replace(EMPTY_PLOT)} disabled={!n}>Clear</button>
+        <button ref={undoRef} onClick={onUndo} disabled={!n && !replaced.some((r) => r.before.points.length)}>Undo</button>
+        <button onClick={() => { undoRef.current?.focus(); replace(EMPTY_PLOT) }} disabled={!n}>Clear</button>
         <label className="land-plot-start">
           <span>Start from</span>
           <select value="" onChange={(event) => { if (event.target.value) replace(template(Number(event.target.value))) }} aria-label="Start from a shape">

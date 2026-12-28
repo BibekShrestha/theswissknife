@@ -77,8 +77,21 @@ missing from any of them, including the README table.
   - `useCopy.ts`: `useCopy(showToast)` — clipboard helper with toast feedback.
   - `useDraft.ts`: `useDraft(key, initial, incoming?)` — `useState` that
     survives a visit to another tool; memory only, gone on reload. `incoming`
-    (a share link, a hand-off) wins. Key it by slug; never for secrets. Tests
-    that mount a tool more than once call `clearDrafts()`.
+    (a share link, a hand-off) wins; as a function it changes only what a link
+    carries. Key it `<slug>.<name>`; never for a field made for a secret, and a
+    value that turns out to hold one is dropped (below). Tests that mount a
+    tool more than once call `clearDrafts()`.
+    `useFragment(slug, isLink, onLink)` — for drafts that are also the URL
+    fragment: a new link wins, an entry reached by Back or Forward
+    (`history.state.shown`) never replaces newer edits. A link leaves
+    alone what it doesn't carry, such as another tab or mode.
+    `show(fragment, omitted?)` also takes what had no room in the fragment.
+    Hold such a tool to `src/shell/links.test.tsx`.
+  - `secret.ts`: `holdsSecret(text)` — does it contain a recognisable secret?
+    `useDraft` already asks for every draft; call it only to keep part of a
+    form (QR).
+  - `shortName.ts`: `shortName(fileName)` — for a file name in a toast: at most
+    32 characters, the middle cut.
   - `handoff.ts`: `sendTo(slug, { name, text?, bytes?, type? })` hands one
     payload to another tool and navigates there; that tool calls
     `takeHandoff(slug)` on mount (single use, memory only — never the URL or
@@ -107,10 +120,33 @@ missing from any of them, including the README table.
     "Sample" as a word, Clear as a close icon with that name. Both, when they
     replace something the user made, show a toast with Undo that restores
     everything they changed; editing the input dismisses it, so Undo never
-    overwrites newer work.
-  - *Leaving a tool* keeps its input (`useDraft`) until reload. Never kept: OTP
-    seeds, private keys, tokens, passphrases, HMAC keys, cURL commands and the
-    text being redacted.
+    overwrites newer work. Clear moves the focus to the emptied field: its own
+    button is disabled by then. Where an open file hides that field, clear in
+    `flushSync` first.
+  - *Leaving a tool* keeps its input (`useDraft`) in memory until reload. Not
+    kept:
+    - what fields and tools made for secrets hold: OTP, JWT, cURL commands, the
+      text being redacted, the HMAC key, a QR code's Wi-Fi password, and any
+      SSL text that is not all public. These use plain `useState`.
+    - a draft in which `src/shell/secret.ts` recognises a secret, or whose
+      `also` form (Codec's decoded text, Binary's bytes) holds one. It knows
+      formats, not meaning: private keys, OTP links, JWTs, Bearer and Basic
+      credentials, Wi-Fi passwords, logins in URLs, keys with their issuer's
+      prefix (GitHub, AWS, Slack…), `DB_PASSWORD=…` lines in capitals, and a
+      value of six or more characters with both letters and digits assigned to
+      a name like password, token, secret or api_key. Everything else is
+      kept, `password: letters` too: a wrong match silently loses the
+      visitor's work, so a new rule must not trip over code, docs or
+      translations (`secret.test.ts`). A password in prose or a
+      bare random string is kept, and so is a file over 64 MiB, unsearched.
+      Every `useDraft` value is searched on leaving, with nothing to switch
+      on; a match drops all drafts under the same `<slug>.`, so neither an
+      older input nor settings for the lost one come back.
+
+    CSV, SQLite, Markdown and jq keep the open document whatever it holds
+    (CSV and SQLite in memory, Markdown and jq in this browser's storage):
+    losing an open file or a long document to a false match is worse. Don't
+    promise more than this in UI copy.
   - *Results* show only for the input that made them.
   - *Errors* go directly under the field: `role="alert"`, `aria-invalid`,
     `aria-describedby`.
@@ -128,7 +164,7 @@ missing from any of them, including the README table.
   wired up.
 - **Tools must stay lazy.** Nothing outside `shell/` may be imported by
   `main.tsx`/landing. `npm run build` ends with `scripts/check-bundle.mjs`:
-  the entry chunk plus its static imports is ~74.9 KiB gz (react + shell +
+  the entry chunk plus its static imports is ~75.1 KiB gz (react + shell +
   registry) against a budget of 73.1 KiB + 0.08 KiB per tool, so registry
   lines alone never trip it. Adding a tool should move it by ~0.05 KiB (its
   registry line; taglines and keywords load lazily); a jump of kilobytes means the tool
@@ -341,9 +377,10 @@ the precache list built by `scripts/sw-manifest.ts`.
   ranges that split a surrogate pair without u/v. Share links are
   `#r=<base64url(deflate-raw(json))>` (`share.ts`, same approach as redact):
   pattern, flags, operation and replacement always; subject and test cases
-  only when ticked; inflation is capped. `copyjs.ts` writes literal and
-  constructor forms. `pcre2/` holds a scripted PCRE2 wasm build that is
-  **not** wired in yet (see its README).
+  only when ticked; inflation is capped. A link stays in the address while it
+  is edited; `regex.loaded` is what tells edits from it on Back. `copyjs.ts`
+  writes literal and constructor forms. `pcre2/` holds a scripted PCRE2 wasm
+  build that is **not** wired in yet (see its README).
 - `tools/redact/` — masks text with a block character. Segments by grapheme
   (`Intl.Segmenter`), so a family emoji is one block rather than seven, and
   reports what each space setting still leaks (word lengths above all).
@@ -558,8 +595,9 @@ the precache list built by `scripts/sw-manifest.ts`.
 - `tools/qr/` — QR generator: `uqr` encodes, our own `render.ts` draws (one
   path string feeds both SVG and canvas via `Path2D`). Scan check decodes the
   render with `BarcodeDetector` where the browser has one. Only style settings
-  are persisted — never content (Wi-Fi passwords). The Scan tab (`#scan`,
-  `scan/`) is a lazy chunk. `scan.worker.ts` runs ZXing-C++ (`zxing-wasm`,
+  are persisted — never content; the form is kept in memory for a visit to
+  another tool, without the Wi-Fi password and any field holding a secret
+  (`shell/secret.ts`; the other fields stay). The Scan tab (`#scan`, `scan/`) is a lazy chunk. `scan.worker.ts` runs ZXing-C++ (`zxing-wasm`,
   every code in the image) and, only when it finds nothing, OpenCV's WeChat
   CNN decoder (`qr-scanner-wechat`, ~2.5 MB gz, dynamically imported),
   retried on 1024 and 512 px copies because its detector is scale-sensitive
@@ -642,7 +680,8 @@ the precache list built by `scripts/sw-manifest.ts`.
   away. Its beforeunload prompt is registered at module level and asks while
   there are `unsaved` edits, whichever tool is showing: a download that holds
   every row clears that flag, a filtered download or a copy does not. Clear
-  resets the whole store.
+  resets the whole store; its Undo puts the snapshot back (`restoreSession`).
+  `edits` lists each changed cell with its old row, for Undo edit (⌘Z).
   Enter in the cell editor moves to the next row, found by row rather than
   position because the edit may re-sort or filter out its own.
 - `tools/html-table/` — parses pasted HTML with `DOMParser` (inert: no scripts
@@ -753,7 +792,9 @@ the precache list built by `scripts/sw-manifest.ts`.
   multicast / IPv6 address-space) registries — sources in its header; it
   also decodes 6to4, Teredo, NAT64 and mapped IPv4 and the multicast scope.
   Fragment: `#t=<tab>&…` with only the open tab's fields (`share.ts`), read
-  over the draft so the other tabs keep theirs.
+  over the draft so the other tabs keep theirs. A Summarise list over
+  `LIST_MAX` is not in it, so Back can't restore one: a link that replaces it
+  offers Undo.
 - `tools/json-types/` — JSON to types, hand-written (no quicktype).
   `parse.ts` splits the input into top-level documents (one JSON value,
   JSON Lines, or pretty-printed documents back to back) and reads each with
@@ -911,7 +952,7 @@ the precache list built by `scripts/sw-manifest.ts`.
   sides). `sketch.ts` turns an outline into a plot with sides and fan
   diagonals from A. The dropped file never enters the fragment. Fragment:
   `#m=<mode>&v=<a_b_c>&u=<unit>`, or for a plot `p`/`c`/`s`/`d`/`g`/`u`
-  (`share.ts`).
+  (`share.ts`); a link to the other modes leaves the sketch alone.
 - `tools/nepal-coords/` — Nepal's MUTM grid ⇄ latitude/longitude, no
   libraries. `proj.ts` is a copy of tools/kml's Krüger Transverse Mercator
   and ECEF/translation code (its header says so). `mutm.ts`: Everest 1830

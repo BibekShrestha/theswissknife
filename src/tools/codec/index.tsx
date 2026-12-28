@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
@@ -12,11 +12,12 @@ const SAMPLE = 'The Swiss Knife — local by design ✓'
 export default function CodecTool() {
   const [codec, setCodec] = useDraft<CodecId>('codec.codec', 'base64')
   const [direction, setDirection] = useDraft<CodecDirection>('codec.direction', 'encode')
-  const [input, setInput] = useDraft('codec.input', SAMPLE)
+  const [input, setInput] = useDraft('codec.input', SAMPLE, undefined, (text) => convertCodec(codec, 'decode', text).value)
   // the sample's text after Swap: still not the visitor's own
   const [swapped, setSwapped] = useDraft('codec.swapped', '')
   const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const result = useMemo(() => convertCodec(codec, direction, input), [codec, direction, input])
   const selected = codecs.find((item) => item.id === codec)!
 
@@ -64,9 +65,9 @@ export default function CodecTool() {
               <div><span className="codec-step">01</span><strong>Input</strong></div>
               <span>{input.length.toLocaleString()} chars · {utf8ByteLength(input).toLocaleString()} B</span>
               <button onClick={() => replaceInput('Sample loaded', SAMPLE)} disabled={input === SAMPLE}>Sample</button>
-              <button onClick={() => replaceInput('Input cleared', '')} disabled={!input} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
+              <button onClick={() => { replaceInput('Input cleared', ''); inputRef.current?.focus() }} disabled={!input} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
             </header>
-            <textarea value={input} onChange={(event) => { dismissToast(); setInput(event.target.value) }} onPaste={(event) => { if (untouched) event.currentTarget.select() }} spellCheck={false} aria-label="Codec input" placeholder="Paste text here" />
+            <textarea ref={inputRef} value={input} onChange={(event) => { dismissToast(); setInput(event.target.value) }} onPaste={(event) => { if (untouched) event.currentTarget.select() }} spellCheck={false} aria-label="Codec input" placeholder="Paste text here" />
           </article>
 
           <button className="codec-swap" onClick={swap} disabled={Boolean(result.error)} aria-label="Use output as input and reverse direction"><span className="material-symbols-outlined" aria-hidden>swap_horiz</span></button>

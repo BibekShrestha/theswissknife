@@ -135,7 +135,7 @@ export default function ConvertTool() {
               </select>
               <span className="convert-meta">{input.split('\n').length.toLocaleString()} lines</span>
               <button onClick={() => replaceInput('Sample loaded', SAMPLE, 'auto')} disabled={input === SAMPLE && from === 'auto'}>Sample</button>
-              <button onClick={() => replaceInput('Input cleared', '', from)} disabled={!input} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
+              <button onClick={() => { replaceInput('Input cleared', '', from); inputRef.current?.focus() }} disabled={!input} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
             </header>
             <textarea ref={inputRef} value={input} onChange={(event) => { dismissToast(); setInput(event.target.value) }} onPaste={(event) => { if (untouched) event.currentTarget.select() }} spellCheck={false} aria-label="Input document" placeholder="Paste JSON, YAML or TOML" aria-invalid={Boolean(inputError)} />
             {inputError && (

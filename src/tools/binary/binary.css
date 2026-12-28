@@ -394,3 +394,7 @@
   .bin-input > header { column-gap: var(--sp-2); }
   .bin-input .bin-meta { flex-basis: 100%; order: 1; }
 }
+
+@media (max-width: 620px) {
+  .bin-pane > header > button { min-height: 40px; }
+}

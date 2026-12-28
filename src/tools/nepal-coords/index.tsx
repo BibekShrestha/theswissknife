@@ -1,12 +1,13 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, type ClipboardEvent } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { Toast } from '../../shell/Toast'
 import { useCopy } from '../../shell/useCopy'
+import { useDraft, useFragment } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import { asciiDigits, formatDecimal, formatDms, parseAngle, parsePair } from './angle'
 import { convertRows, detectInput, MAX_LINES, parseBatch, parseMetres, toCsv, type InputKind, type Order } from './batch'
 import { EVEREST_1830, FALSE_EASTING, fromGrid, gridProblem, K0, nearestZone, NEPAL, roughDistance, SHIFTS, toGrid, warningsFor, ZONES, type Geo, type Grid, type ShiftId, type Zone } from './mutm'
-import { readFragment, writeFragment, type State } from './share'
+import { DEFAULTS, readFragment, SAMPLES, writeFragment, type State } from './share'
 import './nepal-coords.css'
 
 const TABLE_ROWS = 200
@@ -74,21 +75,18 @@ function download(text: string, name: string) {
 }
 
 export default function NepalCoordsTool() {
-  const [state, setState] = useState<State>(() => readFragment(window.location.hash))
-  const { toast, showToast } = useToast()
+  const { linked, show } = useFragment('nepal-coords', (hash) => hash.startsWith('#i='), (hash) => setState(readFragment(hash)))
+  const [state, setPoint] = useDraft<State>('nepal-coords.point', DEFAULTS, linked ? readFragment(linked) : undefined)
+  const { toast, showToast, dismissToast } = useToast()
+  /** Undo would overwrite what comes after it, so any change withdraws it. */
+  const setState = useCallback((next: State) => { dismissToast(); setPoint(next) }, [dismissToast, setPoint])
   const copy = useCopy(showToast)
+  const firstRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLTextAreaElement>(null)
   const onCopy = (text: string, what: string) => void copy(text, what)
 
-  useEffect(() => {
-    const onHash = () => { if (window.location.hash.startsWith('#i=')) setState(readFragment(window.location.hash)) }
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
-  }, [])
-
   const fragment = writeFragment(state)
-  useEffect(() => {
-    if (window.location.hash !== fragment) window.history.replaceState(window.history.state, '', fragment)
-  }, [fragment])
+  useEffect(() => show(fragment), [show, fragment])
 
   const single = useMemo(() => convertSingle(state), [state])
   const shift = SHIFTS[state.shift]
@@ -105,8 +103,13 @@ export default function NepalCoordsTool() {
   }
 
   // A pasted pair fills both fields.
-  const pastePair = (event: ClipboardEvent<HTMLInputElement>) => {
+  const pastePair = (event: ClipboardEvent<HTMLInputElement>, key: 'e' | 'n' | 'lat' | 'lon') => {
     const text = event.clipboardData.getData('text')
+    // Half of the sample beside a pasted number would be a point nobody meant.
+    if (text.trim() && fields.every((f) => state[f.key] === SAMPLES[state.input][f.key])) {
+      event.currentTarget.select()
+      setState({ ...state, [fields.find((f) => f.key !== key)!.key]: '' })
+    }
     if (state.input === 'geo') {
       const pair = parsePair(text)
       if (!pair) return
@@ -127,6 +130,14 @@ export default function NepalCoordsTool() {
     ? [{ key: 'e' as const, label: 'Easting', unit: 'm', placeholder: '630391.974' }, { key: 'n' as const, label: 'Northing', unit: 'm', placeholder: '3066418.735' }]
     : [{ key: 'lat' as const, label: 'Latitude', unit: '', placeholder: `27.7056 or 27°42'20"N` }, { key: 'lon' as const, label: 'Longitude', unit: '', placeholder: `85.3147 or 85°18'53"E` }]
 
+  const blank = fields.every((f) => !state[f.key].trim())
+  const isSample = Object.entries(SAMPLES[state.input]).every(([key, value]) => state[key as keyof State] === value)
+  /** Sample and Clear, with Undo when they replace a point the user entered. */
+  const replacePoint = (patch: Partial<State>, message: string) => {
+    setState({ ...state, ...patch })
+    if (!blank && !isSample) showToast(message, { label: 'Undo', run: () => setPoint(state) })
+  }
+
   const badField = single.kind === 'error' ? single.field : null
   const warnings = single.kind === 'ok' ? warningsFor(single.geo, single.zone) : []
 
@@ -137,12 +148,12 @@ export default function NepalCoordsTool() {
     return roughDistance(single.geo, viaShift)
   }, [single, state.shift])
 
-  // Batch: local state only — it never goes into the URL.
-  const [batchText, setBatchText] = useState('')
-  const [batchInput, setBatchInput] = useState<InputKind>('grid')
-  const [batchZone, setBatchZone] = useState<Zone | 'auto'>(84)
-  const [zonePicked, setZonePicked] = useState(false)
-  const [batchOrder, setBatchOrder] = useState<Order>('auto')
+  // Batch: kept in memory only — it never goes into the URL.
+  const [batchText, setBatchText] = useDraft('nepal-coords.batch', '')
+  const [batchInput, setBatchInput] = useDraft<InputKind>('nepal-coords.batch.input', 'grid')
+  const [batchZone, setBatchZone] = useDraft<Zone | 'auto'>('nepal-coords.batch.zone', 84)
+  const [zonePicked, setZonePicked] = useDraft('nepal-coords.batch.zonePicked', false)
+  const [batchOrder, setBatchOrder] = useDraft<Order>('nepal-coords.batch.order', 'auto')
   const deferredText = useDeferredValue(batchText)
   const batch = useMemo(() => {
     const parsed = parseBatch(deferredText, batchInput, batchOrder)
@@ -179,7 +190,13 @@ export default function NepalCoordsTool() {
 
       <main id="main-content" className="ncoord-main">
         <section className="ncoord-pane ncoord-input" aria-labelledby="ncoord-input-title">
-          <header><span className="ncoord-step">01</span><h2 id="ncoord-input-title">Point</h2></header>
+          <header><span className="ncoord-step">01</span><h2 id="ncoord-input-title">Point</h2>
+            <div className="spacer" />
+            <button onClick={() => replacePoint(SAMPLES[state.input], 'Sample loaded')} disabled={isSample} title="Fill in a point in Kathmandu">Sample</button>
+            <button onClick={() => { replacePoint(state.input === 'grid' ? { e: '', n: '' } : { lat: '', lon: '' }, 'Point cleared'); firstRef.current?.focus() }} disabled={blank} aria-label="Clear point" title="Clear point">
+              <span className="material-symbols-outlined" aria-hidden>close</span>
+            </button>
+          </header>
           <div className="ncoord-body">
             <div className="ncoord-seg ncoord-dir" role="group" aria-label="Convert from">
               <button className={state.input === 'grid' ? 'on' : ''} aria-pressed={state.input === 'grid'} onClick={() => setInput('grid')}>MUTM → lat/lon</button>
@@ -202,13 +219,14 @@ export default function NepalCoordsTool() {
                 <label key={f.key} className="ncoord-field">
                   <span>{f.label}{f.unit && <small> ({f.unit})</small>}{state.input === 'geo' && <small> · {geoLabel}</small>}</span>
                   <input
+                    ref={i === 0 ? firstRef : undefined}
                     inputMode={state.input === 'grid' ? 'decimal' : 'text'}
                     autoComplete="off"
                     spellCheck={false}
                     value={state[f.key]}
                     placeholder={f.placeholder}
                     aria-invalid={badField === 'both' || badField === (i === 0 ? 'first' : 'second')}
-                    onPaste={pastePair}
+                    onPaste={(event) => pastePair(event, f.key)}
                     onChange={(event) => setState({ ...state, [f.key]: event.target.value })}
                   />
                 </label>
@@ -309,7 +327,17 @@ export default function NepalCoordsTool() {
         </section>
 
         <section className="ncoord-pane ncoord-batch" aria-labelledby="ncoord-batch-title">
-          <header><span className="ncoord-step">03</span><h2 id="ncoord-batch-title">Many points</h2></header>
+          <header><span className="ncoord-step">03</span><h2 id="ncoord-batch-title">Many points</h2>
+            <div className="spacer" />
+            <button
+              onClick={() => { setBatchText(''); showToast('List cleared', { label: 'Undo', run: () => setBatchText(batchText) }); listRef.current?.focus() }}
+              disabled={!batchText}
+              aria-label="Clear list"
+              title="Clear list"
+            >
+              <span className="material-symbols-outlined" aria-hidden>close</span>
+            </button>
+          </header>
           <div className="ncoord-body">
             <div className="ncoord-batch-bar">
               <div className="ncoord-seg" role="group" aria-label="Batch input is">
@@ -327,6 +355,7 @@ export default function NepalCoordsTool() {
               </label>
             </div>
             <textarea
+              ref={listRef}
               className="ncoord-textarea"
               aria-label={batchInput === 'grid' ? 'Points, one per line: optional id, easting, northing' : 'Points, one per line: optional id, latitude, longitude'}
               spellCheck={false}
@@ -335,7 +364,7 @@ export default function NepalCoordsTool() {
               placeholder={batchInput === 'grid'
                 ? 'Point,Easting,Northing,Height\nBM1,630391.974,3066418.735,1337.2\nBM2\t631002.10\t3066950.55\n3 629870.4 3065511.9'
                 : 'id,lat,lon\nKTM,27.7056,85.3147\nPKR\t28°12\'34.6"N\t83°59\'08.2"E'}
-              onChange={(event) => setBatchText(event.target.value)}
+              onChange={(event) => { dismissToast(); setBatchText(event.target.value) }}
             />
             <p className="ncoord-hint">
               One point per line, columns split by tab, comma or semicolon (or spaces). A point id may come first;

@@ -77,6 +77,7 @@ interface GridProps {
   onAutoFit: (column: number) => void
   onCursor: (cursor: Cursor | null) => void
   onEdit: (row: number, column: number, value: string) => void
+  onUndo: () => void
   onToggleGroup: (value: string) => void
   onFilter: (column: number, filter: Filter | null) => void
 }
@@ -220,7 +221,7 @@ function GroupHeader({ group, id, top, width, viewWidth, label, sumLabel, open, 
 export function Grid(props: GridProps) {
   const { rows, order, width, headers, types, widths, sort, needle, caseSensitive, cursor, editable } = props
   const { groups, groupColumn, collapsed, bodyStart, filters } = props
-  const { onSort, onResize, onAutoFit, onCursor, onEdit, onToggleGroup, onFilter } = props
+  const { onSort, onResize, onAutoFit, onCursor, onEdit, onUndo, onToggleGroup, onFilter } = props
   const [filterOpen, setFilterOpen] = useState<{ column: number; anchor: HTMLElement } | null>(null)
   const closeFilter = useCallback(() => setFilterOpen(null), [])
 
@@ -402,6 +403,12 @@ export function Grid(props: GridProps) {
         return
       case 'Escape':
         onCursor(null)
+        return
+      case 'z':
+        // ⌘Z in a column filter's own box belongs to that box.
+        if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.target instanceof HTMLInputElement) return
+        event.preventDefault()
+        onUndo()
         return
       default:
         return

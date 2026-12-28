@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useDraft } from '../../shell/useDraft'
+import type { useToast } from '../../shell/useToast'
 import {
   addDuration, breakdownToDuration, businessDays, calendarDifference, exactDuration, explainDuration,
   exactHoursDuration, formatDuration, joinEnglish, parseDuration, type AddOutcome,
@@ -60,21 +62,30 @@ function describeOutcome(o: AddOutcome, zone: string): string {
   return `${longDate(o.wall)} ${hhmmss(o.wall)} ${formatOffset(offsetMinutes(o.ms, zone))}`
 }
 
-interface DurationsProps {
+interface DurationsProps extends Pick<ReturnType<typeof useToast>, 'showToast' | 'dismissToast'> {
   initial: Partial<DurationsState>
   active: boolean
+  /** Puts the state in the address. */
+  show: (fragment: string) => void
   copy: (text: string, what: string) => Promise<void>
 }
 
-export function Durations({ initial, active, copy }: DurationsProps) {
-  const [state, setState] = useState<DurationsState>(() => ({ ...defaults(), ...initial }))
-  const set = <K extends keyof DurationsState>(key: K, value: DurationsState[K]) => setState((s) => ({ ...s, [key]: value }))
+export function Durations({ initial, active, show, copy, showToast, dismissToast }: DurationsProps) {
+  const [linked] = useState(() => (Object.keys(initial).length ? { ...defaults(), ...initial } : undefined))
+  const [state, setState] = useDraft<DurationsState>('dates.durations', defaults, linked)
+  const set = <K extends keyof DurationsState>(key: K, value: DurationsState[K]) => {
+    if (key === 'iso') dismissToast()
+    setState((s) => ({ ...s, [key]: value }))
+  }
+  const pickExample = (iso: string) => {
+    const typed = state.iso
+    set('iso', iso)
+    if (typed.trim() && !EXAMPLES.includes(typed.trim())) showToast(`${iso} filled in`, { label: 'Undo', run: () => set('iso', typed) })
+  }
 
   useEffect(() => {
-    if (!active) return
-    const hash = durationsHash(state)
-    if (window.location.hash !== hash) window.history.replaceState(window.history.state, '', hash)
-  }, [active, state])
+    if (active) show(durationsHash(state))
+  }, [active, show, state])
 
   const a = point(state.start, state.startZone)
   const b = point(state.end, state.endZone)
@@ -109,11 +120,12 @@ export function Durations({ initial, active, copy }: DurationsProps) {
             <button type="button" role="radio" aria-checked={state.op === 'sub'} className={state.op === 'sub' ? 'on' : ''} onClick={() => set('op', 'sub')}>− Subtract</button>
           </div>
           <input type="text" className="dates-iso mono" value={state.iso} onChange={(e) => set('iso', e.target.value)}
+            onPaste={(e) => { if (EXAMPLES.includes(state.iso)) e.currentTarget.select() }}
             aria-label="ISO 8601 duration" placeholder="P1DT2H" spellCheck={false} autoComplete="off" autoCapitalize="characters" />
         </div>
         <div className="dates-examples" aria-label="Examples">
           {EXAMPLES.map((ex) => (
-            <button key={ex} type="button" className={ex === state.iso.trim() ? 'on' : ''} onClick={() => set('iso', ex)}><code>{ex}</code></button>
+            <button key={ex} type="button" className={ex === state.iso.trim() ? 'on' : ''} onClick={() => pickExample(ex)}><code>{ex}</code></button>
           ))}
         </div>
         <AddResultView base={state.base} zone={state.baseZone} iso={state.iso} op={state.op} copy={copy} />

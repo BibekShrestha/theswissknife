@@ -251,3 +251,7 @@
   .curl-secrets li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .curl-secrets li > span { grid-column: 1 / -1; }
 }
+
+@media (max-width: 620px) {
+  .curl-pane > header > button { min-height: 40px; }
+}

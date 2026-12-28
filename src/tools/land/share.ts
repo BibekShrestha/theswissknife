@@ -59,24 +59,26 @@ function readPlot(params: URLSearchParams): Plot | null {
   return plot
 }
 
-export function readFragment(hash: string): State {
-  if (!hash.startsWith('#m=')) return DEFAULTS
+/** `base` fills in what the fragment doesn't carry, such as the sketch or the units; a broken one changes nothing. */
+export function readFragment(hash: string, base = DEFAULTS): State {
+  if (!hash.startsWith('#m=')) return base
   let params: URLSearchParams
-  try { params = new URLSearchParams(hash.slice(1)) } catch { return DEFAULTS }
+  try { params = new URLSearchParams(hash.slice(1)) } catch { return base }
   const mode = params.get('m') as Mode
-  if (!MODES.includes(mode)) return DEFAULTS
+  if (!MODES.includes(mode)) return base
   // A dropped file is the user's own data: it never goes into the link.
-  if (mode === 'earth') return { ...DEFAULTS, mode, values: [] }
+  if (mode === 'earth') return { ...base, mode, values: [] }
   if (mode === 'plot') {
     const plot = params.has('p') ? readPlot(params) : EMPTY_PLOT
-    if (!plot) return DEFAULTS
-    return { ...DEFAULTS, mode, values: [], plot, lengthUnit: params.get('u') === 'm' ? 'm' : 'ft' }
+    if (!plot) return base
+    const unit = params.get('u')
+    return { ...base, mode, values: [], plot, lengthUnit: unit === 'm' || unit === 'ft' ? unit : base.lengthUnit }
   }
   const values = (params.get('v') ?? '').split('_').slice(0, SIZE[mode])
-  if (values.some((v) => !VALUE.test(v))) return DEFAULTS
+  if (values.some((v) => !VALUE.test(v))) return base
   while (values.length < SIZE[mode]) values.push('')
   const unit = params.get('u') as UnitId
-  return { ...DEFAULTS, mode, values, unit: mode === 'unit' && unit in UNIT ? unit : DEFAULTS.unit }
+  return { ...base, mode, values, unit: mode === 'unit' && unit in UNIT ? unit : base.unit }
 }
 
 export function writeFragment(state: State): string {

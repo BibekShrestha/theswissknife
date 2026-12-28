@@ -2,7 +2,7 @@ import { DEFAULT_SETTINGS, MARGINS, PAPERS, THEMES, type DocSettings } from '../
 
 /**
  * The document lives in this browser's localStorage — nowhere else — and the
- * UI says so next to "Clear". Everything read back is validated: a stale or
+ * UI says so in the status bar. Everything read back is validated: a stale or
  * hand-edited value must fall back to a default, not break the CSS builder.
  */
 
@@ -57,10 +57,12 @@ export function loadState(sample: string, storage: Pick<Storage, 'getItem'> | un
   }
 }
 
-export function saveState(state: MdState, storage: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage): void {
+/** False when it did not fit or storage is blocked: the session still works, it just won't survive a reload. */
+export function saveState(state: MdState, storage: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage): boolean {
   try {
     storage?.setItem(STORAGE_KEY, JSON.stringify(state))
+    return true
   } catch {
-    // Private mode or quota: the session still works, it just won't be remembered.
+    return false
   }
 }

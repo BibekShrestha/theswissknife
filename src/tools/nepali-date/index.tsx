@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { Toast } from '../../shell/Toast'
 import { useCopy } from '../../shell/useCopy'
+import { useDraft, useFragment } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import { dayToAd, dayToBs, LAST_DAY, longAd, longBs, today } from './calendar'
 import { Converter } from './Converter'
 import { DateMath } from './DateMath'
-import { readFragment, writeFragment, type State, type Tab } from './share'
+import { defaults, readFragment, writeFragment, type State, type Tab } from './share'
 import './nepali-date.css'
 
 const TABS: { id: Tab; label: string }[] = [
@@ -15,22 +16,15 @@ const TABS: { id: Tab; label: string }[] = [
 ]
 
 export default function NepaliDateTool() {
-  const [state, setState] = useState<State>(() => readFragment(window.location.hash, today()))
+  const { linked, show } = useFragment('nepali-date', (hash) => /^#(d=|t=math)/.test(hash), (hash) => setState((kept) => readFragment(hash, kept)))
+  const [state, setState] = useDraft<State>('nepali-date.state', () => defaults(today()), linked === undefined ? undefined : (kept) => readFragment(linked, kept))
   const set = (patch: Partial<State>) => setState((s) => ({ ...s, ...patch }))
   const { toast, showToast } = useToast()
   const copy = useCopy(showToast)
 
-  useEffect(() => {
-    const onHash = () => setState(readFragment(window.location.hash, today()))
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
-  }, [])
-
   const now = today()
   const fragment = writeFragment(state)
-  useEffect(() => {
-    if (window.location.hash !== fragment) window.history.replaceState(window.history.state, '', fragment)
-  }, [fragment])
+  useEffect(() => show(fragment), [show, fragment])
 
   return (
     <div className="ndate-app">

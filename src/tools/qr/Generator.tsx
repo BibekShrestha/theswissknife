@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NumberField } from './NumberField'
 import { Panel } from './panel'
 import { useCopy } from '../../shell/useCopy'
+import { holdsSecret } from '../../shell/secret'
+import { useDraft } from '../../shell/useDraft'
+import type { useToast } from '../../shell/useToast'
 import { BATCH_LIMIT, parseBatch } from './batch'
 import { accessibleLabel, buildPayload, presets, redactPayload, type Fields, type PresetId } from './payload'
 import type { Form } from './scan/parse'
@@ -59,6 +62,15 @@ const INITIAL_FIELDS: Record<PresetId, Fields> = {
   geo: {},
   event: {},
 }
+
+const SAMPLE_BATCH = 'https://theswissknife.com/qr\nhttps://theswissknife.com/jq\nhttps://theswissknife.com/jwt'
+
+/** What may outlast a visit to another tool: everything but the Wi-Fi password and any field holding a secret. */
+const keptFields = (fields: Record<PresetId, Fields>) =>
+  Object.fromEntries(Object.entries(fields).map(([preset, form]) => [preset, {
+    ...INITIAL_FIELDS[preset as PresetId],
+    ...Object.fromEntries(Object.entries(form).filter(([key, value]) => key !== 'password' && !holdsSecret(value))),
+  }])) as Record<PresetId, Fields>
 
 interface FieldDef {
   key: string
@@ -156,13 +168,17 @@ async function renderFile(payload: string, s: Settings, logo: Logo | null): Prom
   return canvasBlob(canvas, MIME[s.format], 0.92)
 }
 
-export default function Generator({ showToast, load }: { showToast: (message: string) => void; load?: Form | null }) {
-  const [mode, setMode] = useState<Mode>('single')
-  const [preset, setPreset] = useState<PresetId>('text')
-  const [fields, setFields] = useState(INITIAL_FIELDS)
+export default function Generator({ showToast, dismissToast, load }: Pick<ReturnType<typeof useToast>, 'showToast' | 'dismissToast'> & { load?: Form | null }) {
+  const [mode, setMode] = useDraft<Mode>('qr.mode', 'single')
+  const [preset, setPreset] = useDraft<PresetId>('qr.preset', 'text')
+  const [draftFields, setDraftFields] = useDraft('qr.fields', INITIAL_FIELDS)
+  const [fields, setFields] = useState(draftFields)
+  useEffect(() => setDraftFields(keptFields(fields)), [fields, setDraftFields])
   const [settings, setSettings] = useState(loadSettings)
-  const [logo, setLogo] = useState<Logo | null>(null)
-  const [batchText, setBatchText] = useState('https://theswissknife.com/qr\nhttps://theswissknife.com/jq\nhttps://theswissknife.com/jwt')
+  const [logo, setLogo] = useDraft<Logo | null>('qr.logo', null)
+  const [draftBatch, setDraftBatch] = useDraft('qr.batch', SAMPLE_BATCH)
+  const [batchText, setBatchText] = useState(draftBatch)
+  useEffect(() => setDraftBatch(holdsSecret(batchText) ? SAMPLE_BATCH : batchText), [batchText, setDraftBatch])
   const [busy, setBusy] = useState(false)
   const [scan, setScan] = useState<Scan>({ state: 'idle' })
   const [showSecret, setShowSecret] = useState(false)
@@ -178,13 +194,26 @@ export default function Generator({ showToast, load }: { showToast: (message: st
 
   const { encode: enc, style } = settings
   const update = (patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch }))
-  const setEnc = (patch: Partial<EncodeOptions>) => setSettings((s) => ({ ...s, encode: { ...s.encode, ...patch } }))
+  const setEnc = (patch: Partial<EncodeOptions>) => {
+    dismissToast()
+    setSettings((s) => ({ ...s, encode: { ...s.encode, ...patch } }))
+  }
   const setStyle = (patch: Partial<Style>) => setSettings((s) => ({ ...s, style: { ...s.style, ...patch } }))
-  const setField = (key: string, value: string) => setFields((f) => ({ ...f, [preset]: { ...f[preset], [key]: value } }))
+  const setField = (key: string, value: string) => {
+    dismissToast()
+    setFields((f) => ({ ...f, [preset]: { ...f[preset], [key]: value } }))
+  }
 
   // A code from the Scan tab replaces that preset's form; the other presets keep what was typed.
   useEffect(() => {
     if (!load) return
+    const undo = () => {
+      setMode(mode)
+      setPreset(preset)
+      setFields(fields)
+      setSettings((s) => ({ ...s, encode: { ...s.encode, ecc: enc.ecc } }))
+    }
+    if (JSON.stringify(fields[load.preset]) !== JSON.stringify(INITIAL_FIELDS[load.preset])) showToast('Scanned code loaded', { label: 'Undo', run: undo })
     setMode('single')
     setPreset(load.preset)
     setFields((f) => ({ ...f, [load.preset]: { ...INITIAL_FIELDS[load.preset], ...load.fields } }))
@@ -333,6 +362,7 @@ export default function Generator({ showToast, load }: { showToast: (message: st
                 className="qr-text"
                 value={fields.text.text ?? ''}
                 onChange={(e) => setField('text', e.target.value)}
+                onPaste={(e) => { if (fields.text.text === INITIAL_FIELDS.text.text) e.currentTarget.select() }}
                 placeholder="Paste a link or type any text"
                 aria-label="Text or URL to encode"
                 spellCheck={false}
@@ -368,6 +398,7 @@ export default function Generator({ showToast, load }: { showToast: (message: st
               className="qr-text qr-batch-text"
               value={batchText}
               onChange={(e) => setBatchText(e.target.value)}
+              onPaste={(e) => { if (batchText === SAMPLE_BATCH) e.currentTarget.select() }}
               placeholder={'https://example.com/a\nhttps://example.com/b\nmenu\thttps://example.com/menu'}
               aria-label="Batch input, one entry per line"
               spellCheck={false}

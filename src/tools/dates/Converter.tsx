@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useDraft } from '../../shell/useDraft'
 import { zoneCity } from './catalog'
 import {
   dayShiftLabel, describeTransition, formatDiff, nextTransition, PERIOD_LABEL, readingLine, readings, readingsText,
@@ -30,13 +31,17 @@ interface Edit {
 interface ConverterProps {
   initial: Partial<ConverterState>
   active: boolean
+  /** Puts the state in the address. */
+  show: (fragment: string) => void
   copy: (text: string, what: string) => Promise<void>
 }
 
-export function Converter({ initial, active, copy }: ConverterProps) {
-  const [zones, setZones] = useState<string[]>(() => initial.zones ?? defaultZones())
-  const [at, setAt] = useState(() => initial.at ?? minuteNow())
-  const [live, setLive] = useState(() => initial.at == null)
+export function Converter({ initial, active, show, copy }: ConverterProps) {
+  const linked = initial.zones !== undefined || initial.at != null
+  const [zones, setZones] = useDraft<string[]>('dates.zones', defaultZones, initial.zones)
+  const [at, setAt] = useDraft<number>('dates.at', minuteNow, initial.at ?? undefined)
+  // A link with zones but no time follows the clock.
+  const [live, setLive] = useDraft('dates.live', true, linked ? initial.at == null : undefined)
   const [edit, setEdit] = useState<Edit | null>(null)
 
   // Live mode follows the clock to the minute.
@@ -45,13 +50,11 @@ export function Converter({ initial, active, copy }: ConverterProps) {
     setAt(minuteNow())
     const timer = window.setInterval(() => setAt(minuteNow()), 1000)
     return () => window.clearInterval(timer)
-  }, [live])
+  }, [live, setAt])
 
   useEffect(() => {
-    if (!active) return
-    const hash = converterHash({ zones, at: live ? null : at })
-    if (window.location.hash !== hash) window.history.replaceState(window.history.state, '', hash)
-  }, [active, zones, at, live])
+    if (active) show(converterHash({ zones, at: live ? null : at }))
+  }, [active, show, zones, at, live])
 
   const list = useMemo(() => readings(at, zones), [at, zones])
   const ref = list[0]

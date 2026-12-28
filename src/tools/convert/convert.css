@@ -160,3 +160,7 @@
   .convert-pane textarea { min-height: 240px; }
   .convert-swap { justify-self: center; margin: -1px 0; transform: rotate(90deg); }
 }
+
+@media (max-width: 620px) {
+  .convert-pane > header > button { min-height: 40px; }
+}
