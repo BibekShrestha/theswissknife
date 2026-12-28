@@ -315,8 +315,11 @@ the precache list built by `scripts/sw-manifest.ts`.
   WebCrypto's JWK export. Encrypted keys (PBES1/PBES2 PKCS#8, `Proc-Type:
   4,ENCRYPTED`, OpenSSH with a KDF) are described, never decrypted; OpenSSH
   keeps its public half in the clear, so those still fingerprint. Private
-  keys never reach the URL, storage or logs; the UI flags a pasted one and
-  can cut it from the textarea. Fixtures in `fixtures/` are throwaway keys
+  keys never reach the URL, storage, logs or the draft (only text that
+  `scanText` calls `publicOnly` is kept: every block parses as public, with
+  no text around it and none its parser skips — PEM headers, authorized_keys
+  options, OpenSSL's trust settings; key comments are kept); the UI flags a pasted one and can cut it from the
+  textarea. Fixtures in `fixtures/` are throwaway keys
   from `fixtures/generate.sh` (OpenSSL 3 + ssh-keygen); Vite refuses
   `*.pem?raw` in jsdom, so the UI test reads them with `node:fs`.
 - `tools/regex/` — JavaScript regex match/replace. Every evaluation — matches
@@ -404,6 +407,8 @@ the precache list built by `scripts/sw-manifest.ts`.
   An empty file counts as that side's text (`emptyFiles`), so it is compared.
 - `tools/time/` — Unix timestamps from seconds to nanoseconds, held as
   `bigint` nanoseconds so precision survives; local, UTC and any IANA zone.
+  Fields set from the clock count as a sample, whatever unit is chosen: until
+  the visitor enters a time, the tool reopens on the current one in that unit.
 - `tools/cron/` — five-field cron explainer, no library: `parse.ts` (Vixie
   semantics — day-of-month/day-of-week OR only when neither field starts
   with `*`), `describe.ts` (English), `next.ts` (wall-clock search in an IANA
@@ -697,6 +702,8 @@ the precache list built by `scripts/sw-manifest.ts`.
   generates v4 and v7 (monotonic random, §6.2 method 2). `ulid.ts` is Crockford
   base32 with I/L→1, O→0 and a monotonic generator. Randomness is only
   `crypto.getRandomValues`; tests hold the RFC 9562 Appendix A vectors.
+  Both tabs stay mounted, so the batch survives a look at Inspect; it is not a
+  draft, or IDs already used would come back looking new.
 - `tools/convert/` — YAML ⇄ JSON ⇄ TOML. `yaml` (YAML 1.2, merge keys on)
   and `smol-toml` (TOML 1.0) are imported only here; JSON uses our own strict
   parser (`parseJson`) for exact big integers, duplicate-key errors and
@@ -745,7 +752,8 @@ the precache list built by `scripts/sw-manifest.ts`.
   `special.ts` is a hand transcription of the IANA special-purpose (and
   multicast / IPv6 address-space) registries — sources in its header; it
   also decodes 6to4, Teredo, NAT64 and mapped IPv4 and the multicast scope.
-  Fragment: `#t=<tab>&…` with only the open tab's fields (`share.ts`).
+  Fragment: `#t=<tab>&…` with only the open tab's fields (`share.ts`), read
+  over the draft so the other tabs keep theirs.
 - `tools/json-types/` — JSON to types, hand-written (no quicktype).
   `parse.ts` splits the input into top-level documents (one JSON value,
   JSON Lines, or pretty-printed documents back to back) and reads each with

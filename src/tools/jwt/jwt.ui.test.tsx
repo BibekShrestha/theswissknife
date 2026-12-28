@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { act, createRef } from 'react'
+import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
 import { generateKeyMaterial, signJws } from './crypto'
-import DecodeView, { type DecodeViewHandle } from './DecodeView'
+import DecodeView from './DecodeView'
 import GenerateView from './GenerateView'
 import { b64urlDecodeString } from './jwt'
 
@@ -63,7 +63,7 @@ const byLabel = <T extends HTMLElement>(root: HTMLElement, label: string) => {
 }
 
 const SECRET = 'your-256-bit-secret'
-const decode = () => render(<DecodeView onCopy={() => {}} handleRef={createRef<DecodeViewHandle>()} />)
+const decode = () => render(<DecodeView onCopy={() => {}} showToast={() => {}} dismissToast={() => {}} />)
 
 describe('DecodeView verification uses the token alg (JWT-1)', () => {
   it('never reports alg:none as verified, even with a matching HS256 signature', async () => {
@@ -118,6 +118,45 @@ describe('DecodeView key presence (JWT-10)', () => {
     await type(byLabel(el, 'HMAC secret'), '   ')
     await settle()
     expect(el.querySelector('.sig-badge')!.textContent).toContain('signature verified')
+  })
+})
+
+describe('DecodeView sample and Clear', () => {
+  it('does not call a token invalid because the sample secret is still there', async () => {
+    const token = await signJws('HS256', '{"alg":"HS256"}', '{}', { text: 'mine', secretIsB64: false })
+    const el = await decode()
+    await type(byLabel(el, 'Encoded token'), token)
+    await settle()
+    expect(el.querySelector('.sig-badge')!.textContent).toBe('enter the secret to verify')
+    await type(byLabel(el, 'HMAC secret'), 'wrong')
+    await settle()
+    expect(el.querySelector('.sig-badge')!.textContent).toContain('invalid signature')
+    await type(byLabel(el, 'HMAC secret'), 'mine')
+    await settle()
+    expect(el.querySelector('.sig-badge')!.textContent).toContain('signature verified')
+  })
+
+  it('asks for the sample secret when Sample meets another one', async () => {
+    const el = await decode()
+    await type(byLabel(el, 'HMAC secret'), 'mine')
+    await settle()
+    expect(el.querySelector('.sig-badge')!.textContent).toBe('enter the secret to verify')
+    await type(byLabel(el, 'HMAC secret'), SECRET)
+    await settle()
+    expect(el.querySelector('.sig-badge')!.textContent).toContain('signature verified')
+  })
+
+  it('clears the decoded parts with the token, and Undo restores them with the alg', async () => {
+    let undo = () => {}
+    const el = await render(<DecodeView onCopy={() => {}} showToast={(_, action) => { undo = action!.run }} dismissToast={() => {}} />)
+    const token = await signJws('HS512', '{"alg":"HS512"}', '{"a":1}', { text: SECRET, secretIsB64: false })
+    await type(byLabel(el, 'Encoded token'), token)
+    await act(async () => byLabel(el, 'Clear').click())
+    expect(byLabel<HTMLTextAreaElement>(el, 'Payload JSON').value).toBe('')
+    await act(async () => undo())
+    expect(byLabel<HTMLTextAreaElement>(el, 'Encoded token').value).toBe(token)
+    expect(byLabel<HTMLTextAreaElement>(el, 'Payload JSON').value).toBe('{\n  "a": 1\n}')
+    expect(byLabel<HTMLSelectElement>(el, 'Signing algorithm').value).toBe('HS512')
   })
 })
 

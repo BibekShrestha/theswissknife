@@ -2,6 +2,7 @@ import { useDeferredValue, useMemo, useState } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { Toast } from '../../shell/Toast'
 import { useCopy } from '../../shell/useCopy'
+import { useDraft } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import { generate, targets, type Target } from './generate'
 import { parseCurl, splitPairs, splitUrl, type CurlRequest } from './parse'
@@ -26,11 +27,11 @@ type Tab = 'request' | Target
 const dialectLabel: Record<Dialect, string> = { bash: 'bash', cmd: 'Windows cmd' }
 
 export default function CurlTool() {
-  const [input, setInput] = useState(SAMPLE)
+  const [input, setInput] = useState(SAMPLE) // holds credentials: never a draft
   const [choice, setChoice] = useState<Dialect | 'auto'>('auto')
-  const [tab, setTab] = useState<Tab>('request')
+  const [tab, setTab] = useDraft<Tab>('curl.tab', 'request')
   const [undo, setUndo] = useState<string | null>(null)
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
 
   const deferred = useDeferredValue(input)
@@ -45,6 +46,12 @@ export default function CurlTool() {
   const edit = (next: string) => {
     setInput(next)
     setUndo(null)
+    dismissToast()
+  }
+
+  const replaceInput = (message: string, next: string) => {
+    edit(next)
+    if (input && input !== SAMPLE) showToast(message, { label: 'Undo', run: () => { setInput(input); setUndo(undo) } })
   }
 
   const replace = () => {
@@ -56,11 +63,7 @@ export default function CurlTool() {
 
   return (
     <div className="curl-app">
-      <ToolHeader brand={<><span className="material-symbols-outlined" aria-hidden>code</span> cURL converter</>} localLabel="never sent">
-        <button type="button" onClick={() => edit(SAMPLE)} aria-label="Load the sample command" title="Sample">
-          <span className="material-symbols-outlined" aria-hidden>auto_fix_high</span>
-        </button>
-      </ToolHeader>
+      <ToolHeader brand={<><span className="material-symbols-outlined" aria-hidden>code</span> cURL converter</>} localLabel="never sent" />
 
       <main id="main-content" className="curl-main">
         <p className="curl-notice">
@@ -72,23 +75,27 @@ export default function CurlTool() {
             <section className="curl-pane" aria-labelledby="curl-input-title">
               <header>
                 <h2 id="curl-input-title">Command</h2>
-                <div className="curl-seg" role="group" aria-label="Shell syntax">
-                  {(['auto', 'bash', 'cmd'] as const).map((item) => (
-                    <button key={item} type="button" className={choice === item ? 'on' : ''} aria-pressed={choice === item} onClick={() => setChoice(item)}>
-                      {item === 'auto' ? 'Auto' : dialectLabel[item]}
-                    </button>
-                  ))}
+                <div className="curl-shell">
+                  <div className="curl-seg" role="group" aria-label="Shell syntax">
+                    {(['auto', 'bash', 'cmd'] as const).map((item) => (
+                      <button key={item} type="button" className={choice === item ? 'on' : ''} aria-pressed={choice === item} onClick={() => setChoice(item)}>
+                        {item === 'auto' ? 'Auto' : dialectLabel[item]}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="curl-detect">
+                    {choice === 'auto' ? `Detected ${dialectLabel[parsed.detected]}` : `Reading as ${dialectLabel[choice]}${parsed.detected !== choice ? ` (looks like ${dialectLabel[parsed.detected]})` : ''}`}
+                  </span>
                 </div>
-                <span className="curl-detect">
-                  {choice === 'auto' ? `Detected ${dialectLabel[parsed.detected]}` : `Reading as ${dialectLabel[choice]}${parsed.detected !== choice ? ` (looks like ${dialectLabel[parsed.detected]})` : ''}`}
-                </span>
-                <button type="button" className="curl-icon-btn" onClick={() => edit('')} disabled={!input} aria-label="Clear the command" title="Clear">
+                <button type="button" className="curl-push" onClick={() => replaceInput('Sample loaded', SAMPLE)} disabled={input === SAMPLE}>Sample</button>
+                <button type="button" onClick={() => replaceInput('Input cleared', '')} disabled={!input} aria-label="Clear" title="Clear">
                   <span className="material-symbols-outlined" aria-hidden>close</span>
                 </button>
               </header>
               <textarea
                 value={input}
                 onChange={(event) => edit(event.target.value)}
+                onPaste={(event) => { if (input === SAMPLE) event.currentTarget.select() }}
                 spellCheck={false}
                 autoCapitalize="off"
                 autoComplete="off"
@@ -117,7 +124,7 @@ export default function CurlTool() {
               <header>
                 <h2 id="curl-secrets-title">Secrets <span>{secrets.length} found</span></h2>
                 {undo !== null && (
-                  <button type="button" onClick={() => { setInput(undo); setUndo(null) }}>Undo</button>
+                  <button type="button" onClick={() => edit(undo)}>Undo</button>
                 )}
                 <button type="button" className="curl-primary" onClick={replace} disabled={!secrets.length || stale}>
                   <span className="material-symbols-outlined" aria-hidden>visibility_off</span> Replace with placeholders

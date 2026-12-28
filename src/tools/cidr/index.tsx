@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
+import { useDraft } from '../../shell/useDraft'
 import { Toast } from '../../shell/Toast'
 import { useToast } from '../../shell/useToast'
 import {
@@ -8,11 +9,14 @@ import {
   parseCount, planSplitByCount, planSplitByPrefix, rangeOfAny, rangeToCidrs, sizeOf, subnetAt, subnetPage, summarise, toNet,
 } from './cidr'
 import { type Addr, type Family, binaryGroups, bitsOf, expandIPv6, formatAddr, formatIPv4, labelBits, reverseName, reverseZone } from './ip'
-import { type State, type Tab, readFragment, writeFragment } from './share'
+import { DEFAULTS, type State, type Tab, readFragment, writeFragment } from './share'
 import { blocksWithin, classify, embedded, summaryTag } from './special'
 import './cidr.css'
 
 type Copy = (text: string, what: string) => Promise<void>
+/** `replacing`: the toast to show, with Undo, when a sample or Clear takes the place of the visitor's own text. */
+type OnChange = (value: string, replacing?: string) => void
+type SetField = <K extends keyof State>(key: K, value: State[K], replacing?: string) => void
 
 const TAB_LABELS: Record<Tab, string> = {
   calc: 'Calculator',
@@ -22,7 +26,15 @@ const TAB_LABELS: Record<Tab, string> = {
   range: 'Range ⇄ CIDR',
 }
 
-const CALC_EXAMPLES = ['192.168.1.10/24', '10.0.0.1 255.255.255.252', '203.0.113.6/31', '100.64.12.7/10', '2001:db8::1/64', 'fe80::1%eth0/64', '::ffff:192.0.2.1', '2001:0:4136:e378:8000:63bf:3fff:fdd2']
+/** Per field: a value found here is a sample, not the visitor's own text. */
+const EXAMPLES: Partial<Record<keyof State, string[]>> = {
+  calc: ['192.168.1.10/24', '10.0.0.1 255.255.255.252', '203.0.113.6/31', '100.64.12.7/10', '2001:db8::1/64', 'fe80::1%eth0/64', '::ffff:192.0.2.1', '2001:0:4136:e378:8000:63bf:3fff:fdd2'],
+  splitNet: ['10.0.0.0/16', '192.168.0.0/24', '10.0.0.0/8', '2001:db8::/48'],
+  a: ['10.1.2.3', '192.168.1.0/25', '2001:db8:1::/48'],
+  b: ['10.0.0.0/8', '192.168.1.64 - 192.168.1.200', '2001:db8::/32'],
+  range: ['192.0.2.10 - 192.0.2.99', '10.0.0.0 - 10.0.3.255', '0.0.0.1 - 255.255.255.254', '2001:db8::1 - 2001:db8::ffff', '10.0.0.0/22'],
+  entries: [DEFAULTS.entries],
+}
 
 /** Split rows per page. Pages are computed by index, so a /8 into /32s costs one page. */
 export const SPLIT_PAGE = 256
@@ -36,16 +48,29 @@ const rangeText = (range: Range) => `${addrText(range.family, range.start)} – 
 const plural = (n: bigint | number, one: string, many = `${one}s`) => (n === 1n || n === 1 ? one : many)
 
 export default function CidrTool() {
-  const [state, setState] = useState<State>(() => readFragment(window.location.hash))
-  const { toast, showToast } = useToast()
+  // A link carries one tab, so it is read over the draft: the other tabs keep theirs.
+  const [draft, setDraft] = useDraft<State>('cidr', DEFAULTS)
+  const [state, setState] = useState<State>(() => readFragment(window.location.hash, draft))
+  useEffect(() => setDraft(state), [state, setDraft])
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
-  const set = <K extends keyof State>(key: K, value: State[K]) => setState((prev) => ({ ...prev, [key]: value }))
+  const set: SetField = (key, value, replacing) => {
+    const before = state[key]
+    setState((prev) => ({ ...prev, [key]: value }))
+    if (replacing && before && !EXAMPLES[key]?.includes(before)) showToast(replacing, { label: 'Undo', run: () => setState((prev) => ({ ...prev, [key]: before })) })
+    else dismissToast()
+  }
 
   useEffect(() => {
-    const onHash = () => { if (window.location.hash.startsWith('#t=')) setState(readFragment(window.location.hash)) }
+    const onHash = () => {
+      const { hash } = window.location
+      if (!hash.startsWith('#t=')) return
+      dismissToast()
+      setState((prev) => readFragment(hash, prev))
+    }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
-  }, [])
+  }, [dismissToast])
 
   // At phone widths the tab strip scrolls on its own; keep the open tab in view.
   useEffect(() => {
@@ -76,11 +101,11 @@ export default function CidrTool() {
           ))}
         </div>
         <div id="cidr-panel" role="tabpanel" aria-labelledby={`cidr-tab-${state.tab}`} className="cidr-panel">
-          {state.tab === 'calc' && <Calculator value={state.calc} onChange={(v) => set('calc', v)} copy={copy} />}
+          {state.tab === 'calc' && <Calculator value={state.calc} onChange={(v, replacing) => set('calc', v, replacing)} copy={copy} />}
           {state.tab === 'split' && <Split state={state} set={set} copy={copy} />}
-          {state.tab === 'summarise' && <Summarise value={state.entries} onChange={(v) => set('entries', v)} copy={copy} />}
+          {state.tab === 'summarise' && <Summarise value={state.entries} onChange={(v, replacing) => set('entries', v, replacing)} copy={copy} />}
           {state.tab === 'contains' && <Contains a={state.a} b={state.b} set={set} />}
-          {state.tab === 'range' && <RangeTab value={state.range} onChange={(v) => set('range', v)} copy={copy} />}
+          {state.tab === 'range' && <RangeTab value={state.range} onChange={(v, replacing) => set('range', v, replacing)} copy={copy} />}
         </div>
       </main>
       <Toast message={toast} />
@@ -91,7 +116,7 @@ export default function CidrTool() {
 function Field({ label, value, onChange, placeholder, invalid, examples }: {
   label: string
   value: string
-  onChange: (value: string) => void
+  onChange: OnChange
   placeholder?: string
   invalid?: boolean
   examples?: string[]
@@ -106,6 +131,7 @@ function Field({ label, value, onChange, placeholder, invalid, examples }: {
         className={`cidr-input${invalid ? ' cidr-input-bad' : ''}`}
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        onPaste={(event) => { if (examples?.includes(value)) event.currentTarget.select() }}
         placeholder={placeholder}
         spellCheck={false}
         autoComplete="off"
@@ -115,7 +141,7 @@ function Field({ label, value, onChange, placeholder, invalid, examples }: {
       {examples && (
         <div className="cidr-examples" role="group" aria-label={`${label} examples`}>
           {examples.map((example) => (
-            <button key={example} type="button" className={example === value.trim() ? 'on' : ''} onClick={() => onChange(example)}>
+            <button key={example} type="button" className={example === value.trim() ? 'on' : ''} onClick={() => onChange(example, 'Example loaded')}>
               <code>{example}</code>
             </button>
           ))}
@@ -169,12 +195,12 @@ function Bits({ family, value, prefix }: { family: Family; value: bigint; prefix
   )
 }
 
-export function Calculator({ value, onChange, copy }: { value: string; onChange: (value: string) => void; copy: Copy }) {
+export function Calculator({ value, onChange, copy }: { value: string; onChange: OnChange; copy: Copy }) {
   const parsed = useMemo(() => parseCidr(value), [value])
   return (
     <div className="cidr-stack">
       <section className="cidr-box">
-        <Field label="Address or CIDR" value={value} onChange={onChange} invalid={!parsed.ok && value.trim() !== ''} placeholder="192.168.1.10/24 · 10.0.0.1 255.255.255.0 · 2001:db8::/32" examples={CALC_EXAMPLES} />
+        <Field label="Address or CIDR" value={value} onChange={onChange} invalid={!parsed.ok && value.trim() !== ''} placeholder="192.168.1.10/24 · 10.0.0.1 255.255.255.0 · 2001:db8::/32" examples={EXAMPLES.calc} />
         <div aria-live="polite" className="cidr-status">
           {!parsed.ok
             ? <p className="cidr-error">{parsed.error}</p>
@@ -314,7 +340,7 @@ function CalcDetails({ input, copy }: { input: CidrInput; copy: Copy }) {
   )
 }
 
-export function Split({ state, set, copy }: { state: State; set: <K extends keyof State>(key: K, value: State[K]) => void; copy: Copy }) {
+export function Split({ state, set, copy }: { state: State; set: SetField; copy: Copy }) {
   const parsed = useMemo(() => parseCidr(state.splitNet), [state.splitNet])
   const plan = useMemo(() => {
     if (!parsed.ok) return parsed
@@ -346,7 +372,7 @@ export function Split({ state, set, copy }: { state: State; set: <K extends keyo
   return (
     <div className="cidr-stack">
       <section className="cidr-box cidr-controls">
-        <Field label="Network" value={state.splitNet} onChange={(v) => set('splitNet', v)} invalid={!parsed.ok} examples={['10.0.0.0/16', '192.168.0.0/24', '10.0.0.0/8', '2001:db8::/48']} />
+        <Field label="Network" value={state.splitNet} onChange={(v, replacing) => set('splitNet', v, replacing)} invalid={!parsed.ok} examples={EXAMPLES.splitNet} />
         <div className="cidr-split-by">
           <div className="cidr-seg" role="group" aria-label="Split by">
             <button type="button" className={state.splitBy === 'prefix' ? 'on' : ''} aria-pressed={state.splitBy === 'prefix'} onClick={() => set('splitBy', 'prefix')}>Subnets of /x</button>
@@ -419,7 +445,7 @@ export function Split({ state, set, copy }: { state: State; set: <K extends keyo
   )
 }
 
-export function Summarise({ value, onChange, copy }: { value: string; onChange: (value: string) => void; copy: Copy }) {
+export function Summarise({ value, onChange, copy }: { value: string; onChange: OnChange; copy: Copy }) {
   const result = useMemo(() => summarise(value), [value])
   const output = result.output.map(formatNet).join('\n')
   const id = useId()
@@ -428,8 +454,14 @@ export function Summarise({ value, onChange, copy }: { value: string; onChange: 
     <div className="cidr-stack">
       <div className="cidr-two">
         <section className="cidr-box cidr-pane">
-          <label htmlFor={id}>CIDRs, addresses or ranges</label>
-          <textarea id={id} value={value} onChange={(event) => onChange(event.target.value)} spellCheck={false} wrap="off" placeholder={'10.0.0.0/25\n10.0.0.128/25\n192.0.2.10 - 192.0.2.20'} />
+          <header className="cidr-table-head">
+            <h2><label htmlFor={id}>CIDRs, addresses or ranges</label></h2>
+            <button type="button" onClick={() => onChange(DEFAULTS.entries, 'Sample loaded')} disabled={value === DEFAULTS.entries}>Sample</button>
+            <button type="button" onClick={() => onChange('', 'Input cleared')} disabled={!value} aria-label="Clear" title="Clear">
+              <span className="material-symbols-outlined" aria-hidden>close</span>
+            </button>
+          </header>
+          <textarea id={id} value={value} onChange={(event) => onChange(event.target.value)} onPaste={(event) => { if (value === DEFAULTS.entries) event.currentTarget.select() }} spellCheck={false} wrap="off" placeholder={'10.0.0.0/25\n10.0.0.128/25\n192.0.2.10 - 192.0.2.20'} />
           <small className="cidr-hint">One per line, or separated by commas. <code>#</code> starts a comment.</small>
         </section>
         <section className="cidr-box cidr-pane" aria-labelledby={`${id}-out`}>
@@ -477,7 +509,7 @@ function describeAny(text: string) {
   return { ok: true as const, range: rangeOfAny(parsed.value), input: parsed.value }
 }
 
-export function Contains({ a, b, set }: { a: string; b: string; set: <K extends keyof State>(key: K, value: State[K]) => void }) {
+export function Contains({ a, b, set }: { a: string; b: string; set: SetField }) {
   const left = useMemo(() => describeAny(a), [a])
   const right = useMemo(() => describeAny(b), [b])
   const result = left.ok && right.ok ? compareRanges(left.range, right.range) : null
@@ -504,11 +536,11 @@ export function Contains({ a, b, set }: { a: string; b: string; set: <K extends 
     <div className="cidr-stack">
       <section className="cidr-box cidr-two">
         <div>
-          <Field label="A" value={a} onChange={(v) => set('a', v)} invalid={!left.ok} placeholder="10.1.2.3 · 10.0.0.0/24 · 10.0.0.5 - 10.0.0.9" examples={['10.1.2.3', '192.168.1.0/25', '2001:db8:1::/48']} />
+          <Field label="A" value={a} onChange={(v, replacing) => set('a', v, replacing)} invalid={!left.ok} placeholder="10.1.2.3 · 10.0.0.0/24 · 10.0.0.5 - 10.0.0.9" examples={EXAMPLES.a} />
           {left.ok ? <p className="cidr-range-line">{span(left.range)}</p> : <p className="cidr-error">{left.error}</p>}
         </div>
         <div>
-          <Field label="B" value={b} onChange={(v) => set('b', v)} invalid={!right.ok} placeholder="10.0.0.0/8" examples={['10.0.0.0/8', '192.168.1.64 - 192.168.1.200', '2001:db8::/32']} />
+          <Field label="B" value={b} onChange={(v, replacing) => set('b', v, replacing)} invalid={!right.ok} placeholder="10.0.0.0/8" examples={EXAMPLES.b} />
           {right.ok ? <p className="cidr-range-line">{span(right.range)}</p> : <p className="cidr-error">{right.error}</p>}
         </div>
       </section>
@@ -526,7 +558,7 @@ export function Contains({ a, b, set }: { a: string; b: string; set: <K extends 
   )
 }
 
-export function RangeTab({ value, onChange, copy }: { value: string; onChange: (value: string) => void; copy: Copy }) {
+export function RangeTab({ value, onChange, copy }: { value: string; onChange: OnChange; copy: Copy }) {
   const parsed = useMemo(() => parseAny(value), [value])
   let body: ReactNode = null
   if (parsed.ok && parsed.value.kind === 'range') {
@@ -570,7 +602,7 @@ export function RangeTab({ value, onChange, copy }: { value: string; onChange: (
   return (
     <div className="cidr-stack">
       <section className="cidr-box">
-        <Field label="Range or CIDR" value={value} onChange={onChange} invalid={!parsed.ok && value.trim() !== ''} placeholder="192.0.2.10 - 192.0.2.99 · 10.0.0.0/22" examples={['192.0.2.10 - 192.0.2.99', '10.0.0.0 - 10.0.3.255', '0.0.0.1 - 255.255.255.254', '2001:db8::1 - 2001:db8::ffff', '10.0.0.0/22']} />
+        <Field label="Range or CIDR" value={value} onChange={onChange} invalid={!parsed.ok && value.trim() !== ''} placeholder="192.0.2.10 - 192.0.2.99 · 10.0.0.0/22" examples={EXAMPLES.range} />
         <small className="cidr-hint">A <code>start - end</code> range (hyphen, dash or “to”) becomes its fewest CIDR blocks; a CIDR becomes its range.</small>
       </section>
       <div aria-live="polite" className="cidr-status">{!parsed.ok && <p className="cidr-error">{parsed.error}</p>}</div>

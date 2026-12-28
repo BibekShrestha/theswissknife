@@ -2,6 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, ty
 import { ToolHeader } from '../../shell/ToolHeader'
 import { Toast } from '../../shell/Toast'
 import { useCopy } from '../../shell/useCopy'
+import { useDraft } from '../../shell/useDraft'
 import { useToast } from '../../shell/useToast'
 import { parseInput, type Encoding } from './input'
 import { createDecodeRunner } from './runner'
@@ -22,6 +23,14 @@ interface LoadedFile {
   bytes: Uint8Array
 }
 
+/** What Sample, Clear and opening a file replace, and their Undo brings back. */
+interface Source {
+  text: string
+  encoding: Encoding
+  format: FormatChoice
+  file: LoadedFile | null
+}
+
 interface Decoded {
   response: DecodeResponse
   bytes: Uint8Array
@@ -30,16 +39,17 @@ interface Decoded {
 const formats: Format[] = ['protobuf', 'cbor', 'msgpack']
 const encodingLabel = { hex: 'hex', base64: 'Base64', base64url: 'Base64URL' }
 const ISSUE_LIMIT = 100
+const isSample = (text: string) => formats.some((f) => samples[f].hex === text)
 
 export default function BinaryTool() {
-  const [text, setText] = useState(samples.protobuf.hex)
-  const [encoding, setEncoding] = useState<Encoding>('auto')
-  const [file, setFile] = useState<LoadedFile | null>(null)
+  const [source, setSource] = useDraft<Source>('binary.source', { text: samples.protobuf.hex, encoding: 'auto', format: 'auto', file: null })
+  const { text, encoding, format, file } = source
+  const latestSource = useRef(source) // a file is read while the input can still change
+  latestSource.current = source
   const [dragging, setDragging] = useState(false)
-  const [format, setFormat] = useState<FormatChoice>('auto')
-  const [packed, setPacked] = useState(false)
-  const [proto, setProto] = useState('')
-  const [root, setRoot] = useState('')
+  const [packed, setPacked] = useDraft('binary.packed', false)
+  const [proto, setProto] = useDraft('binary.proto', '')
+  const [root, setRoot] = useDraft('binary.root', '')
   const [decoded, setDecoded] = useState<Decoded | null>(null)
   const [busy, setBusy] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
@@ -49,7 +59,7 @@ export default function BinaryTool() {
   const [allIssues, setAllIssues] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const runner = useRef<ReturnType<typeof createDecodeRunner> | null>(null)
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
 
   const deferredText = useDeferredValue(text)
@@ -119,6 +129,23 @@ export default function BinaryTool() {
     setChoice((prev) => new Map(prev).set(selected, view))
   }
 
+  const edit = (change: Partial<Source>) => {
+    dismissToast()
+    setSource((prev) => ({ ...prev, ...change }))
+  }
+
+  const replaceSource = (message: string, change: Partial<Source>) => {
+    const before = latestSource.current
+    edit(change)
+    if (before.file || (before.text && !isSample(before.text))) showToast(message, { label: 'Undo', run: () => setSource(before) })
+  }
+
+  const loadProto = () => {
+    setProto(sampleProto)
+    if (proto) showToast('Sample loaded', { label: 'Undo', run: () => setProto(proto) })
+    else dismissToast()
+  }
+
   const openFile = async (picked: File | undefined) => {
     if (!picked) return
     if (picked.size > MAX_INPUT_BYTES) {
@@ -126,7 +153,8 @@ export default function BinaryTool() {
       return
     }
     try {
-      setFile({ name: picked.name, size: picked.size, bytes: new Uint8Array(await picked.arrayBuffer()) })
+      const bytes = new Uint8Array(await picked.arrayBuffer())
+      replaceSource(`Opened ${picked.name}`, { file: { name: picked.name, size: picked.size, bytes } })
     } catch (error) {
       showToast(`Could not read the file: ${error instanceof Error ? error.message : String(error)}`)
     }
@@ -136,13 +164,6 @@ export default function BinaryTool() {
     event.preventDefault()
     setDragging(false)
     void openFile(event.dataTransfer.files[0])
-  }
-
-  const loadSample = (f: Format) => {
-    setFile(null)
-    setEncoding('auto')
-    setText(samples[f].hex)
-    setFormat('auto')
   }
 
   const selection: Selection | null = selectedNode
@@ -178,7 +199,7 @@ export default function BinaryTool() {
               {!file && (
                 <div className="bin-seg" role="group" aria-label="Input encoding">
                   {(['auto', 'hex', 'base64'] as const).map((e) => (
-                    <button key={e} type="button" className={encoding === e ? 'on' : ''} aria-pressed={encoding === e} onClick={() => setEncoding(e)}>
+                    <button key={e} type="button" className={encoding === e ? 'on' : ''} aria-pressed={encoding === e} onClick={() => edit({ encoding: e })}>
                       {e === 'auto' ? 'Auto' : e === 'hex' ? 'Hex' : 'Base64'}
                     </button>
                   ))}
@@ -190,7 +211,7 @@ export default function BinaryTool() {
               <button type="button" className="bin-push" onClick={() => fileRef.current?.click()} aria-label="Open a file" title="Open a file">
                 <span className="material-symbols-outlined" aria-hidden>upload_file</span>
               </button>
-              <button type="button" onClick={() => { setFile(null); setText('') }} disabled={!file && !text} aria-label="Clear the input" title="Clear">
+              <button type="button" onClick={() => replaceSource('Input cleared', { file: null, text: '' })} disabled={!file && !text} aria-label="Clear" title="Clear">
                 <span className="material-symbols-outlined" aria-hidden>close</span>
               </button>
               <input ref={fileRef} type="file" hidden onChange={(event) => { void openFile(event.target.files?.[0]); event.target.value = '' }} />
@@ -200,12 +221,13 @@ export default function BinaryTool() {
                 <span className="material-symbols-outlined" aria-hidden>description</span>
                 <strong>{file.name}</strong>
                 <span>{plural(file.size, 'byte')} · read in this browser, not uploaded</span>
-                <button type="button" onClick={() => setFile(null)}>Back to text</button>
+                <button type="button" onClick={() => edit({ file: null })}>Back to text</button>
               </div>
             ) : (
               <textarea
                 value={text}
-                onChange={(event) => setText(event.target.value)}
+                onChange={(event) => edit({ text: event.target.value })}
+                onPaste={(event) => { if (isSample(text)) event.currentTarget.select() }}
                 spellCheck={false}
                 autoCapitalize="off"
                 autoComplete="off"
@@ -221,7 +243,13 @@ export default function BinaryTool() {
             <div className="bin-samples">
               <span>Samples</span>
               {formats.map((f) => (
-                <button key={f} type="button" onClick={() => loadSample(f)} title={samples[f].about}>{formatLabel[f]}</button>
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => replaceSource('Sample loaded', { file: null, text: samples[f].hex, encoding: 'auto', format: 'auto' })}
+                  disabled={!file && text === samples[f].hex && encoding === 'auto' && format === 'auto'}
+                  title={samples[f].about}
+                >{formatLabel[f]}</button>
               ))}
             </div>
           </section>
@@ -231,7 +259,7 @@ export default function BinaryTool() {
               <h2 id="bin-format-title">Format</h2>
               <div className="bin-seg" role="group" aria-label="Format">
                 {(['auto', ...formats] as FormatChoice[]).map((f) => (
-                  <button key={f} type="button" className={format === f ? 'on' : ''} aria-pressed={format === f} onClick={() => setFormat(f)}>
+                  <button key={f} type="button" className={format === f ? 'on' : ''} aria-pressed={format === f} onClick={() => edit({ format: f })}>
                     {f === 'auto' ? 'Auto' : formatLabel[f]}
                   </button>
                 ))}
@@ -261,13 +289,14 @@ export default function BinaryTool() {
                     <textarea
                       className="bin-proto-text"
                       value={proto}
-                      onChange={(event) => setProto(event.target.value)}
+                      onChange={(event) => { dismissToast(); setProto(event.target.value) }}
+                      onPaste={(event) => { if (proto === sampleProto) event.currentTarget.select() }}
                       spellCheck={false}
                       aria-label=".proto definitions"
                       placeholder={'message Person {\n  string name = 1;\n  int32 id = 2;\n}'}
                     />
                     <div className="bin-proto-bar">
-                      <button type="button" onClick={() => setProto(sampleProto)}>Sample .proto</button>
+                      <button type="button" onClick={loadProto} disabled={proto === sampleProto}>Sample .proto</button>
                       {response?.schema && response.schema.messages.length > 0 && (
                         <label>
                           Decode as{' '}

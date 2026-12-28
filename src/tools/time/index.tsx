@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ClipboardEvent } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
+import { useDraft } from '../../shell/useDraft'
 import { Toast } from '../../shell/Toast'
 import { useToast } from '../../shell/useToast'
 import {
@@ -22,68 +23,87 @@ type SupportedValues = typeof Intl & { supportedValuesOf?: (key: 'timeZone') => 
 const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 const zones = zoneOptions((Intl as SupportedValues).supportedValuesOf?.('timeZone'), localZone)
 
+/** The three inputs and the instant they were last read as. */
+interface Fields {
+  unit: TimeUnit
+  timestamp: string
+  iso: string
+  localValue: string
+  instant: ParsedInstant
+  error: string | null
+  /** Set from the clock, not by the visitor. */
+  clock: boolean
+}
+
+function clockFields(unit: TimeUnit): Fields {
+  const ms = Date.now()
+  const seconds = String(Math.floor(ms / 1000))
+  const timestamp = { auto: seconds, s: seconds, ms: String(ms), us: `${ms}000`, ns: `${ms}000000` }[unit]
+  return { unit, timestamp, iso: new Date(ms).toISOString(), localValue: localInputValue(ms), instant: parseTimestamp(timestamp, unit).value!, error: null, clock: true }
+}
+
 export default function TimeTool() {
-  const initialMs = Date.now()
-  const [unit, setUnit] = useState<TimeUnit>('auto')
-  const [timestamp, setTimestamp] = useState(String(Math.floor(initialMs / 1000)))
-  const [iso, setIso] = useState(new Date(initialMs).toISOString())
-  const [localValue, setLocalValue] = useState(localInputValue(initialMs))
-  const [instant, setInstant] = useState<ParsedInstant>(() => parseTimestamp(String(Math.floor(initialMs / 1000)), 's').value!)
-  const [error, setError] = useState<string | null>(null)
-  const [zone, setZone] = useState(localZone)
-  const [now, setNow] = useState(initialMs)
-  const { toast, showToast } = useToast()
+  // Fields set from the clock are read from it again on coming back, in the
+  // unit they were left in; only an entered time returns as it was.
+  const [kept, setKept] = useDraft<Fields | null>('time.fields', null)
+  const [fields, setFields] = useState(() => (kept && !kept.clock ? kept : clockFields(kept?.unit ?? 'auto')))
+  useEffect(() => setKept(fields), [fields, setKept])
+  const { unit, timestamp, iso, localValue, instant, error } = fields
+  const edit = (change: Partial<Fields>) => {
+    dismissToast()
+    setFields({ ...fields, clock: false, ...change })
+  }
+  const [zone, setZone] = useDraft('time.zone', localZone)
+  const [now, setNow] = useState(() => Date.now())
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
-  const [converterZones, setConverterZones] = useState<string[]>([localZone !== 'UTC' ? 'UTC' : 'America/New_York'].filter(Boolean))
+  const [converterZones, setConverterZones] = useDraft<string[]>('time.zones', [localZone !== 'UTC' ? 'UTC' : 'America/New_York'].filter(Boolean))
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(id)
   }, [])
 
-  const sync = (next: ParsedInstant, source: 'timestamp' | 'iso' | 'local') => {
-    setError(null)
+  /** What the other fields become once one of them has been read. */
+  const synced = (next: ParsedInstant, source: 'timestamp' | 'iso' | 'local'): Partial<Fields> => {
+    const change: Partial<Fields> = { error: null }
     if (source !== 'timestamp') {
       // Write the timestamp in a unit that reads it back as the same instant.
       const field = timestampField(next.nanoseconds, unit)
-      setTimestamp(field.text)
-      setUnit(field.unit)
+      change.timestamp = field.text
+      change.unit = field.unit
       const inferredUnit = parseTimestamp(field.text, field.unit).value?.inferredUnit ?? next.inferredUnit
       next = { ...next, inferredUnit }
     }
-    setInstant(next)
-    if (source !== 'iso') setIso(preciseIso(next))
-    if (source !== 'local') setLocalValue(localInputValue(next.milliseconds))
+    change.instant = next
+    if (source !== 'iso') change.iso = preciseIso(next)
+    if (source !== 'local') change.localValue = localInputValue(next.milliseconds)
+    return change
   }
 
+  /** Choosing a unit enters no time, so the clock's value stays the clock's. */
   const onTimestamp = (raw: string, nextUnit = unit) => {
-    setTimestamp(raw)
     const parsed = parseTimestamp(raw, nextUnit)
-    if (parsed.error) setError(parsed.error)
-    else sync(parsed.value!, 'timestamp')
+    edit({ timestamp: raw, unit: nextUnit, clock: fields.clock && raw === timestamp, ...(parsed.error ? { error: parsed.error } : synced(parsed.value!, 'timestamp')) })
   }
 
   const onIso = (raw: string) => {
-    setIso(raw)
     const parsed = parseIsoInput(raw)
-    if (parsed.error) setError(parsed.error)
-    else sync(parsed.value!, 'iso')
+    edit({ iso: raw, ...(parsed.error ? { error: parsed.error } : synced(parsed.value!, 'iso')) })
   }
 
   const onLocal = (raw: string) => {
-    setLocalValue(raw)
     const parsed = parseLocalDateTime(raw)
-    if (parsed.error) setError(parsed.error)
-    else sync(parsed.value!, 'local')
+    edit({ localValue: raw, ...(parsed.error ? { error: parsed.error } : synced(parsed.value!, 'local')) })
   }
 
   const useNow = () => {
-    const ms = Date.now()
-    const parsed = parseTimestamp(String(ms), 'ms')
-    setUnit('ms')
-    setTimestamp(String(ms))
-    if (!parsed.error) sync(parsed.value!, 'timestamp')
+    setFields(clockFields('ms'))
+    if (!fields.clock) showToast('Set to the current time', { label: 'Undo', run: () => setFields(fields) })
+    else dismissToast()
   }
+
+  const pasteOverClock = (event: ClipboardEvent<HTMLInputElement>) => { if (fields.clock) event.currentTarget.select() }
 
   const addZone = (item: string) => {
     if (!converterZones.includes(item)) setConverterZones([...converterZones, item])
@@ -120,8 +140,8 @@ export default function TimeTool() {
           <label className="time-field">
             <span><b>01</b> Unix timestamp</span>
             <div className="time-timestamp-row">
-              <input className="mono" value={timestamp} onChange={(event) => onTimestamp(event.target.value)} inputMode="decimal" spellCheck={false} />
-              <select value={unit} onChange={(event) => { const next = event.target.value as TimeUnit; setUnit(next); onTimestamp(timestamp, next) }} aria-label="Timestamp unit">
+              <input className="mono" value={timestamp} onChange={(event) => onTimestamp(event.target.value)} onPaste={pasteOverClock} inputMode="decimal" spellCheck={false} />
+              <select value={unit} onChange={(event) => onTimestamp(timestamp, event.target.value as TimeUnit)} aria-label="Timestamp unit">
                 <option value="auto">Auto</option><option value="s">seconds</option><option value="ms">milliseconds</option><option value="us">microseconds</option><option value="ns">nanoseconds</option>
               </select>
             </div>
@@ -130,7 +150,7 @@ export default function TimeTool() {
 
           <label className="time-field">
             <span><b>02</b> ISO 8601</span>
-            <input className="mono" value={iso} onChange={(event) => onIso(event.target.value)} spellCheck={false} />
+            <input className="mono" value={iso} onChange={(event) => onIso(event.target.value)} onPaste={pasteOverClock} spellCheck={false} />
             <small>{parseIsoInput(iso).value?.localAssumed ? `No offset — read in your browser time zone (${localZone}); a date alone is local midnight.` : 'Explicit offset or UTC.'}</small>
           </label>
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { useToast } from '../../shell/useToast'
 import { ALGS, declaredAlg, hasKeyMaterial, isHmac, signJws, verifyJws, type Alg, type VerifyResult } from './crypto'
 import { minifyJson, prettyJson, setTopLevel } from './jsontext'
 import { b64urlEncodeString, describeTimeClaims, parseJwt } from './jwt'
@@ -26,17 +27,13 @@ export const SAMPLE_TOKEN =
   'SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'
 const SAMPLE_SECRET = 'your-256-bit-secret'
 
-export interface DecodeViewHandle {
-  loadSample: () => void
-}
-
 export default function DecodeView({
   onCopy,
-  handleRef,
+  showToast,
+  dismissToast,
 }: {
   onCopy: (text: string, what: string) => void
-  handleRef: React.RefObject<DecodeViewHandle | null>
-}) {
+} & Pick<ReturnType<typeof useToast>, 'showToast' | 'dismissToast'>) {
   const [token, setToken] = useState(SAMPLE_TOKEN)
   const [headerJson, setHeaderJson] = useState('{\n  "alg": "HS256",\n  "typ": "JWT"\n}')
   const [payloadJson, setPayloadJson] = useState(
@@ -67,6 +64,11 @@ export default function DecodeView({
     const p = parseJwt(next)
     if ('error' in p) {
       setDecodeError(next.trim() ? p.error : null)
+      if (!next) {
+        // cleared: the claims of the token that is gone would read as current
+        setHeaderJson('')
+        setPayloadJson('')
+      }
       return
     }
     setDecodeError(null)
@@ -78,9 +80,23 @@ export default function DecodeView({
     if (declared.ok) setAlg(declared.alg)
   }, [])
 
-  useEffect(() => {
-    handleRef.current = { loadSample: () => onTokenChange(SAMPLE_TOKEN) }
-  }, [handleRef, onTokenChange])
+  // A decoded part that isn't valid JSON yet never reached the token.
+  const untouched = token === SAMPLE_TOKEN && !signError
+  const replaceToken = (message: string, next: string) => {
+    onTokenChange(next)
+    if (untouched || !(token || signError)) return dismissToast()
+    showToast(message, {
+      label: 'Undo',
+      run: () => {
+        setToken(token)
+        setHeaderJson(headerJson)
+        setPayloadJson(payloadJson)
+        setAlg(alg)
+        setDecodeError(decodeError)
+        setSignError(signError)
+      },
+    })
+  }
 
   // ---- decoded edited → re-sign (or reassemble with the old signature) ----
   const reencode = useCallback(
@@ -128,14 +144,17 @@ export default function DecodeView({
   )
 
   const onHeaderChange = (v: string) => {
+    dismissToast()
     setHeaderJson(v)
     void reencode(v, payloadJson)
   }
   const onPayloadChange = (v: string) => {
+    dismissToast()
     setPayloadJson(v)
     void reencode(headerJson, v)
   }
   const onAlgChange = (next: Alg) => {
+    dismissToast()
     setAlg(next)
     try {
       const nextHeader = setTopLevel(headerJson, 'alg', JSON.stringify(next))
@@ -181,10 +200,13 @@ export default function DecodeView({
     [parsed, now],
   )
 
+  // The sample's secret says nothing about a token of the visitor's own, nor theirs about the sample.
+  const secretNotForToken = verify.state === 'invalid' && isHmac(alg) && (secret === SAMPLE_SECRET) !== (token === SAMPLE_TOKEN)
+
   const verifyBadge =
     verify.state === 'valid' ? (
       <span className="sig-badge ok"><span className="material-symbols-outlined" aria-hidden>check_circle</span> signature verified</span>
-    ) : verify.state === 'invalid' ? (
+    ) : verify.state === 'invalid' && !secretNotForToken ? (
       <span className="sig-badge err"><span className="material-symbols-outlined" aria-hidden>cancel</span> invalid signature</span>
     ) : verify.state === 'error' ? (
       <span className="sig-badge warn" title={verify.message}>
@@ -211,7 +233,8 @@ export default function DecodeView({
           actions={
             <>
               <button onClick={() => void onCopy(token, 'Token')} aria-label="Copy"><span className="material-symbols-outlined" aria-hidden>content_copy</span></button>
-              <button onClick={() => onTokenChange('')} aria-label="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
+              <button onClick={() => replaceToken('Sample loaded', SAMPLE_TOKEN)} disabled={untouched}>Sample</button>
+              <button onClick={() => replaceToken('Input cleared', '')} disabled={!token && !signError} aria-label="Clear" title="Clear"><span className="material-symbols-outlined" aria-hidden>close</span></button>
             </>
           }
         >
@@ -222,7 +245,8 @@ export default function DecodeView({
             <textarea
               className="jwt-token-edit"
               value={token}
-              onChange={(e) => onTokenChange(e.target.value)}
+              onChange={(e) => { dismissToast(); onTokenChange(e.target.value) }}
+              onPaste={(e) => { if (token === SAMPLE_TOKEN) e.currentTarget.select() }}
               placeholder="eyJhbGciOi…  (paste a JWT)"
               spellCheck={false}
               aria-label="Encoded token"

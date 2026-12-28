@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { ToolHeader } from '../../shell/ToolHeader'
 import { useCopy } from '../../shell/useCopy'
 import { Toast } from '../../shell/Toast'
 import { useToast } from '../../shell/useToast'
-import DecodeView, { type DecodeViewHandle } from './DecodeView'
+import DecodeView from './DecodeView'
 import GenerateView from './GenerateView'
 import './jwt.css'
 
@@ -11,9 +11,8 @@ type Mode = 'decode' | 'generate'
 
 export default function JwtTool() {
   const [mode, setMode] = useState<Mode>('decode')
-  const { toast, showToast } = useToast()
+  const { toast, showToast, dismissToast } = useToast()
   const copy = useCopy(showToast)
-  const decodeRef = useRef<DecodeViewHandle | null>(null)
 
   return (
     <div className="jwt-app">
@@ -30,19 +29,13 @@ export default function JwtTool() {
             </button>
           </div>
         }
-      >
-        {mode === 'decode' && (
-          <button onClick={() => decodeRef.current?.loadSample()} title="Load the jwt.io sample token">
-            Sample
-          </button>
-        )}
-      </ToolHeader>
+      />
 
       {/* both views stay mounted so switching tabs never loses state; one
           <main> landmark wraps them so the page has a single #main-content */}
       <main id="main-content" className="jwt-main">
         <div className={mode === 'decode' ? '' : 'jwt-hidden'}>
-          <DecodeView onCopy={copy} handleRef={decodeRef} />
+          <DecodeView onCopy={copy} showToast={showToast} dismissToast={dismissToast} />
         </div>
         <div className={mode === 'generate' ? '' : 'jwt-hidden'}>
           <GenerateView onCopy={copy} />
