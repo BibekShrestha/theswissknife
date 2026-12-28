@@ -10,10 +10,6 @@
   overflow: hidden;
 }
 
-.md-app .shell-toolbar button { align-items: center; display: inline-flex; gap: 6px; }
-.md-app .shell-toolbar button .material-symbols-outlined { font-size: 18px; }
-.md-app .shell-toolbar button.on { background: var(--chip-on-bg); border-color: var(--chip-on-border); }
-
 .md-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .md-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 
@@ -219,22 +215,19 @@
     visibility: hidden;
     width: 100%;
   }
-  .md-btn-label { display: none; }
 }
 
 @container (max-width: 520px) {
-  .md-hint { display: none; }
+  .md-hint, .md-brand-more { display: none; }
 }
 
 /* Labels go before the toolbar wraps; the icons keep their titles. Print
    keeps its label longest — it is the action most people came for. */
-@container (max-width: 1320px) {
+@container (max-width: 900px) {
   .md-btn-label { display: none; }
   .md-primary .md-btn-label { display: inline; }
 }
 
-@container (max-width: 1000px) {
+@container (max-width: 620px) {
   .md-primary .md-btn-label { display: none; }
-  /* The status bar already says "saved in this browser only". */
-  .md-app .shell-local-badge { display: none; }
 }

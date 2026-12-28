@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 
 const KEY = 'tsk.theme'
 const LEGACY_KEY = 'jqplay.theme'
@@ -18,17 +18,43 @@ function storedTheme(): Theme | null {
 const systemQuery = () => window.matchMedia('(prefers-color-scheme: light)')
 const systemTheme = (): Theme => (systemQuery().matches ? 'light' : 'dark')
 
+let chosen = storedTheme()
+const listeners = new Set<() => void>()
+
+const getTheme = (): Theme => chosen ?? systemTheme()
+
+function subscribe(fn: () => void) {
+  const query = systemQuery()
+  listeners.add(fn)
+  query.addEventListener('change', fn)
+  return () => {
+    listeners.delete(fn)
+    query.removeEventListener('change', fn)
+  }
+}
+
+function toggleTheme() {
+  chosen = getTheme() === 'dark' ? 'light' : 'dark'
+  try {
+    localStorage.setItem(KEY, chosen)
+  } catch {
+    // not fatal
+  }
+  listeners.forEach((fn) => fn())
+}
+
 /**
- * Site-wide theme; only one page (landing or a tool) is mounted at a time.
- * Until the toggle is used the page follows the OS, including later changes;
- * only an explicit toggle is remembered.
+ * Site-wide theme: one value, since the toolbar's toggle and the drawer's are
+ * mounted together. Until a toggle is used the page follows the OS, including
+ * later changes; only an explicit toggle is remembered.
  */
 export function useTheme(): [Theme, () => void] {
-  const [theme, setTheme] = useState<Theme>(() => storedTheme() ?? systemTheme())
+  const theme = useSyncExternalStore(subscribe, getTheme, (): Theme => 'light')
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    document.documentElement.style.colorScheme = theme
+    const root = document.documentElement
+    root.dataset.theme = theme
+    root.style.colorScheme = theme
     // index.html carries one theme-color per OS scheme so the browser bar is
     // right before any script runs; once a theme is chosen both follow it.
     for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
@@ -36,21 +62,5 @@ export function useTheme(): [Theme, () => void] {
     }
   }, [theme])
 
-  useEffect(() => {
-    const query = systemQuery()
-    const onChange = () => { if (!storedTheme()) setTheme(systemTheme()) }
-    query.addEventListener('change', onChange)
-    return () => query.removeEventListener('change', onChange)
-  }, [])
-
-  const toggle = () => setTheme((current) => {
-    const next = current === 'dark' ? 'light' : 'dark'
-    try {
-      localStorage.setItem(KEY, next)
-    } catch {
-      // not fatal
-    }
-    return next
-  })
-  return [theme, toggle]
+  return [theme, toggleTheme]
 }
